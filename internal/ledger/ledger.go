@@ -1092,9 +1092,9 @@ func (l *Ledger) State(id string) State {
 type Counts struct {
 	ByStage map[string]int
 	Audits  int
-	// ChangesRequested is how many times a review sent this item back, the
-	// rounds [review] max_review_rounds bounds, and LastChanges is the date of
-	// the most recent. Drive's own send-backs are counted apart, in
+	// ChangesRequested is how many times a review sent this item back over its
+	// whole history (Rounds below is what the cap compares), and LastChanges is
+	// the date of the most recent. Drive's own send-backs are counted apart, in
 	// VerifySendBacks, ConflictSendBacks and NumberedSendBacks, and no field
 	// below reads them: a red gate between two review rounds is not the review
 	// repeating itself or carrying a finding over. RepeatedChanges marks the last two carrying
@@ -1118,6 +1118,12 @@ type Counts struct {
 	StillOpenReqs    []int
 	Reqs             []int
 	Operator         []int
+	// Rounds is ChangesRequested counted from the last amend, and is what
+	// [review] max_review_rounds compares. An amend replaces the contract the
+	// earlier rounds were spent against, so an operator who amends an item near
+	// its cap would otherwise hand the new requirements a budget the old ones
+	// used up. Only an operator can amend, so no review resets its own count.
+	Rounds int
 	// InvariantSince marks an invariant written after the last review
 	// send-back: a body row by the invariant command following it. A review
 	// sending the same requirement back twice in a row is circling a property
@@ -1164,6 +1170,33 @@ func (c Counts) Launches() int {
 // command writes no row of its own.
 const CmdInvariant = "invariant"
 
+// The Cmd of a body row whose write changes what the item requires. Pass reads
+// them: a review passed the contract it read, and a pass followed by one of
+// these is a pass of a contract the body no longer states.
+const (
+	CmdAmend = "amend"
+	CmdSplit = "split"
+	CmdTouch = "touch"
+)
+
+// rewroteContract reports a row that changed the item's requirements or
+// invariants. close-changes, link and the review stage's own digest are left
+// out: they write the body without changing what it asks for, and
+// ClearedSincePass depends on a clear leaving the pass standing.
+func rewroteContract(r Row) bool {
+	if r.Amend != nil {
+		return true
+	}
+	if r.Body == "" {
+		return false
+	}
+	switch r.Cmd {
+	case CmdAmend, CmdInvariant, CmdSplit, CmdTouch:
+		return true
+	}
+	return false
+}
+
 // Counts counts the stage and audit rows for one id.
 //
 // The two are deliberately not added together. A stage row records a launch
@@ -1195,6 +1228,7 @@ func (l *Ledger) Counts(id string) Counts {
 			c.NumberedSendBacks++
 		case r.ChangesSource == "", r.ChangesSource == ChangesReview, r.ChangesSource == ChangesLive:
 			c.ChangesRequested++
+			c.Rounds++
 			c.RepeatedChanges = last != "" && r.Changes == last
 			c.StillOpenReqs = shared(prevStillOpen, r.StillOpen)
 			c.StillOpen = len(c.StillOpenReqs) > 0
@@ -1205,6 +1239,9 @@ func (l *Ledger) Counts(id string) Counts {
 		}
 		if r.Body != "" && r.Cmd == CmdInvariant {
 			c.InvariantSince = true
+		}
+		if r.Amend != nil {
+			c.Rounds = 0
 		}
 		if r.Refused != "" {
 			c.Refusals++
@@ -1242,10 +1279,11 @@ func (l *Ledger) RefusedSince(id string, before int) bool {
 // Pass is what the most recent drive concluded about one item's review, and
 // whether the branch has moved since.
 //
-// stale marks a stage, audit or changes row appended after the pass row. The
-// result still stands as a record of what that pass found; it is not a
-// statement about this branch, and a caller acting on it would be acting on a
-// review of code that has since changed.
+// stale marks a stage, audit or changes row appended after the pass row, or
+// a write that changed the contract (rewroteContract). The result still stands
+// as a record of what that pass found; it is not a statement about this branch
+// or this body, and a caller acting on it would merge code reviewed against
+// requirements the item no longer has.
 //
 // ok is false when no drive ever recorded one. That is the manual lifecycle
 // rather than a failure, so a caller reads it as "nobody computed this" and
@@ -1263,7 +1301,7 @@ func (l *Ledger) Pass(id string) (token, date string, stale, ok bool) {
 		return "", "", false, false
 	}
 	for _, r := range l.Rows[at+1:] {
-		if r.ID == id && (r.Stage != "" || r.Level != "" || r.Changes != "") {
+		if r.ID == id && (r.Stage != "" || r.Level != "" || r.Changes != "" || rewroteContract(r)) {
 			stale = true
 			break
 		}

@@ -340,6 +340,23 @@ func (s *session) kindOf(it backlog.Item) string {
 	return s.cfg.IDs.Namespaces[it.ID.Prefix]
 }
 
+// amendSinceRun is the last amend recorded after the item's last implementing
+// run, nil before any run or once a run has followed it.
+func (s *session) amendSinceRun(id string) *prompts.Amended {
+	var last *prompts.Amended
+	ran := false
+	for _, r := range s.ledger.Rows {
+		switch {
+		case r.ID != id:
+		case r.Stage == ledger.StageImplement:
+			ran, last = true, nil
+		case r.Amend != nil && ran:
+			last = &prompts.Amended{Date: r.Date, From: r.Amend.From, To: r.Amend.To, Kept: r.Amend.Kept}
+		}
+	}
+	return last
+}
+
 // localData is everything a template reaches without asking the tracker. The
 // branch name renders from this alone: derived from the register, a branch
 // would change name the moment gh was unreachable, and finish would then hunt for
@@ -371,6 +388,7 @@ func (s *session) localData(it backlog.Item) prompts.Data {
 	c := s.ledger.Counts(it.ID.Bare())
 	d.Runs, d.Reviews, d.Audits = c.Of(ledger.StageImplement), c.Of(ledger.StageReview), c.Audits
 	d.Rounds = c.ChangesRequested
+	d.Amended = s.amendSinceRun(it.ID.Bare())
 
 	// Every earlier round, headline only. A directory drover cannot read costs
 	// the progression and no brief: the current findings are in the body either

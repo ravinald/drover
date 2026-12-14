@@ -392,7 +392,7 @@ func (s *session) blockOn(it backlog.Item, dep string) error {
 	if err != nil {
 		return err
 	}
-	return s.writeBody(it, "split", written)
+	return s.writeBody(it, ledger.CmdSplit, written)
 }
 
 // acyclic refuses a dependency the backlog could not satisfy in any order.

@@ -169,7 +169,7 @@ supervisor included.`,
 		}
 		// touch certifies an operator's hand edit, so the row names the
 		// operator whoever typed the command.
-		by := s.author("touch")
+		by := s.author(ledger.CmdTouch)
 		by.Actor = runner.ActorOperator
 		row := ledger.BodyRow(it.ID.Bare(), sum, by)
 		row.Note = reason
@@ -387,7 +387,7 @@ func (s *session) replaceList(it backlog.Item, list string, want int, reason, mo
 	if err := os.WriteFile(it.Path, written, 0o600); err != nil {
 		return fmt.Errorf("write %s: %w", it.Path, err)
 	}
-	if err := s.wroteBody(it.ID.Bare(), "amend", written); err != nil {
+	if err := s.wroteBody(it.ID.Bare(), ledger.CmdAmend, written); err != nil {
 		return err
 	}
 	keptRel := rel(s.cfg.Root, keptAt)

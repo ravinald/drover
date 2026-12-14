@@ -694,6 +694,57 @@ func TestAPassGoesStaleWhenTheItemRunsAgain(t *testing.T) {
 	}
 }
 
+// A pass reviewed a contract. community-core's F10 passed at R1-R9, was amended
+// to R13, and drive would have merged the branch from the old pass.
+func TestAPassGoesStaleWhenTheContractChanges(t *testing.T) {
+	base := []Row{{ID: "1", Pass: "passed", Date: "2026-12-13"}}
+	by := Author{Actor: "operator"}
+	amend := BodyRow("1", "sha256:b", Author{Cmd: CmdAmend, Actor: by.Actor})
+	for _, after := range []Row{
+		amend,
+		{ID: "1", Amend: &Amendment{From: 9, To: 13}, Date: "2026-12-13"},
+		BodyRow("1", "sha256:c", Author{Cmd: CmdInvariant, Actor: by.Actor}),
+		BodyRow("1", "sha256:d", Author{Cmd: CmdSplit, Actor: by.Actor}),
+		BodyRow("1", "sha256:e", Author{Cmd: CmdTouch, Actor: by.Actor}),
+	} {
+		l := &Ledger{Rows: append(append([]Row{}, base...), after)}
+		if _, _, stale, _ := l.Pass("1"); !stale {
+			t.Errorf("a %+v row after the pass row leaves the result stale", after)
+		}
+	}
+	// Writes that leave the requirements alone keep the pass standing:
+	// ClearedSincePass needs a clear after the pass to leave it current.
+	for _, after := range []Row{
+		BodyRow("1", "sha256:f", Author{Cmd: "close-changes", Actor: by.Actor}),
+		BodyRow("1", "sha256:g", Author{Cmd: "link", Actor: by.Actor}),
+	} {
+		l := &Ledger{Rows: append(append([]Row{}, base...), after)}
+		if _, _, stale, _ := l.Pass("1"); stale {
+			t.Errorf("a %s body row after the pass row must not stale it", after.Cmd)
+		}
+	}
+}
+
+// The cap bounds rounds against one contract. Three rounds before an amend and
+// one after is round one of the amended item, while the history keeps all four.
+func TestRoundsCountFromTheLastAmend(t *testing.T) {
+	l := &Ledger{Rows: []Row{
+		{ID: "1", Changes: "r1", ChangesSource: ChangesReview},
+		{ID: "1", Changes: "r2", ChangesSource: ChangesReview},
+		{ID: "1", Changes: "r3", ChangesSource: ChangesReview},
+		{ID: "1", Amend: &Amendment{From: 9, To: 13}},
+		{ID: "1", Changes: "v1", ChangesSource: ChangesVerify},
+		{ID: "1", Changes: "r4", ChangesSource: ChangesReview},
+	}}
+	c := l.Counts("1")
+	if c.ChangesRequested != 4 || c.Rounds != 1 {
+		t.Errorf("ChangesRequested %d, Rounds %d; want 4 and 1", c.ChangesRequested, c.Rounds)
+	}
+	if c := (&Ledger{Rows: l.Rows[:3]}).Counts("1"); c.Rounds != c.ChangesRequested {
+		t.Errorf("with no amend Rounds %d must equal ChangesRequested %d", c.Rounds, c.ChangesRequested)
+	}
+}
+
 // The package promises a row can be appended by hand with no binary, so the
 // sixth shape has to survive being typed.
 func TestAHandWrittenPassRowParses(t *testing.T) {
