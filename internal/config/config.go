@@ -642,6 +642,11 @@ type GitHub struct {
 	FollowUpLabel  string `toml:"follow_up_label"`
 	SeverityPrefix string `toml:"severity_prefix"`
 	PageLimit      int    `toml:"page_limit"`
+	// PRTitle is the template a pull request's title renders from, over the
+	// same data as [run] branch. The default is the item's title alone: the
+	// title becomes the squash commit's subject on the trunk, read by people who
+	// have no backlog to resolve an item id against.
+	PRTitle string `toml:"pr_title"`
 }
 
 // Forge is drive's reading of a head's check runs, between the wait for them to
@@ -1436,6 +1441,9 @@ func (c *Config) applyDefaults() {
 	}
 	if c.GitHub.SeverityPrefix == "" {
 		c.GitHub.SeverityPrefix = "severity:"
+	}
+	if c.GitHub.PRTitle == "" {
+		c.GitHub.PRTitle = "{{ .Title }}"
 	}
 	if c.GitHub.PageLimit == 0 {
 		c.GitHub.PageLimit = 300

@@ -402,7 +402,7 @@ func (l Labels) issue(r rawIssue) Issue {
 // ownerPrefix opens the body line naming an owner when no sub-issue link can.
 const ownerPrefix = "Owner:"
 
-var ownerLine = regexp.MustCompile(`(?m)^[ \t]*` + ownerPrefix + `[ \t]*([A-Za-z0-9][A-Za-z0-9._-]*)[ \t]*\r?$`)
+var ownerLine = regexp.MustCompile(`(?m)^[ \t]*(?:<!--[ \t]*)?` + ownerPrefix + `[ \t]*([A-Za-z0-9][A-Za-z0-9._-]*)[ \t]*(?:-->[ \t]*)?\r?$`)
 
 // OwnerLines are the ids every `Owner: <id>` line in body names, in body order.
 // The line must hold the id alone: "Owner: B12, maybe B13" is prose about an
@@ -417,8 +417,11 @@ func OwnerLines(body string) []string {
 }
 
 // OwnerLine is the body line that names id as an owner, for a follow-up filed
-// where no sub-issue link can say it.
-func OwnerLine(id string) string { return ownerPrefix + " " + id }
+// where no sub-issue link can say it. It is an HTML comment: the id is data
+// drover reads back, and rendered it is a code no reader of the issue can
+// resolve. OwnerLines reads the bare form too, which older bodies and hand
+// edits carry.
+func OwnerLine(id string) string { return "<!-- " + ownerPrefix + " " + id + " -->" }
 
 // Truncated reports whether the read hit the page limit, meaning there may be
 // issues the index does not know about.

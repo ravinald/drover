@@ -786,8 +786,8 @@ Put the project-specific half of your review doctrine (the security principles, 
 
 ## `[review]`
 
-| Key                 | Meaning                                                                                                                                |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Key                 | Meaning                                                                                                                                                       |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `max_review_rounds` | How many times a review may send one item back since its last `amend` before `drover request-changes` refuses. An absent key means `4`, and `0` means no cap. |
 
 `max_review_rounds` bounds a review loop that converges without terminating: each pass is correct on its own, the diffs get smaller, and nothing stops.
@@ -1185,16 +1185,17 @@ A line naming a placeholder the ledger cannot fill is left out rather than writt
 `[git]` is whether there is a work tree at all; `[github]` is whether there is an issue tracker.
 A project can have either without the other.
 
-| Key               | Default     | Meaning                                                                                                                         |
-| ----------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `repo`            | inferred    | `owner/name`. Set it when the config does not live in the work tree.                                                            |
-| `follow_up_label` | `follow-up` | **Membership.** An issue carrying it is a follow-up; the query asks for it server-side, so nothing else in the tracker is read. |
-| `severity_prefix` | `severity:` | Label prefix carrying severity as a spelled-out word: `severity:critical`, `severity:high`, `severity:medium`, `severity:low`.  |
-| `page_limit`      | `300`       | Issues read in one call. Hitting it is reported, never silent.                                                                  |
+| Key               | Default        | Meaning                                                                                                                         |
+| ----------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `repo`            | inferred       | `owner/name`. Set it when the config does not live in the work tree.                                                            |
+| `follow_up_label` | `follow-up`    | **Membership.** An issue carrying it is a follow-up; the query asks for it server-side, so nothing else in the tracker is read. |
+| `severity_prefix` | `severity:`    | Label prefix carrying severity as a spelled-out word: `severity:critical`, `severity:high`, `severity:medium`, `severity:low`.  |
+| `page_limit`      | `300`          | Issues read in one call. Hitting it is reported, never silent.                                                                  |
+| `pr_title`        | `{{ .Title }}` | Template for a pull request's title, over the same data as `[run] branch`. Write `{{ .ID }}: {{ .Title }}` to put the id back.  |
 
 A follow-up's owners are links, not labels, so no key configures them.
 drover reads two places: the issue's GitHub sub-issue parent, when that parent is the `issue:` of a backlog item, and every `Owner: <id>` line in the issue body.
-A follow-up drover files is created as a sub-issue of the owner's issue when the owning item names one, and carries an `Owner: <id>` line otherwise.
+A follow-up drover files is created as a sub-issue of the owner's issue when the owning item names one, and carries an `<!-- Owner: <id> -->` line otherwise: the comment form renders as nothing, so a reader of the issue never meets an id they cannot resolve, and drover reads it the same as the bare `Owner: <id>` a person types.
 drover creates the follow-up and severity labels it applies when the repository lacks them.
 
 Without `repo`, `gh` infers the repository from the project root's git remote.

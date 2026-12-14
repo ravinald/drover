@@ -410,6 +410,8 @@ What the defect would break in use then says whether it is worth a run at all, b
 | `NEW-ITEM` | A gap in merged code that no existing item owns and that blocks no requirement here; never a defect this branch's diff introduced | A new item: `drover new <kind> "<title>" -f <file>`, without `--found-in` because the gap predates this branch, and the new id named in the report and the audit note. The `-f` file is the finding, written for whoever writes the requirements: the file and line, the command that reproduces it with its actual output, and what is wrong. The audit note names the new id and does not carry the description. The scaffold is inert until a human accepts it, so filing one schedules nobody. Without an intake stop marker `new` refuses and the finding is `REPORT-ONLY`. |
 | `REPORT-ONLY` | Anything you would not spend a run on, would not file, and cannot correct here, and any gap in a drover artifact (report, test map, ledger) rather than the product | The report, and nowhere else. A finding nobody would schedule needs no tracker row and no backlog body. |
 
+An item id or requirement number the branch adds outside the run's report (a commit message, a code or test comment, a test name, a doc) is `REPORT-ONLY`: the implement prompt keeps them in the report's requirement map, because someone reading the code later has no backlog to resolve them against.
+
 The three `BRANCH-` rows, `FIX-IN-REVIEW` and `SPLIT-OUT` are why review sits before the merge: each needs a branch that is still open.
 A defect found after the merge is a bug: the branch is gone, so it is filed through intake or with `drover new <kind> "<title>" -f <file>` without `--found-in`.
 Before the merge nothing in the item's own work is filed, at any pass and at the round cap: past `[review] max_review_rounds` the reviewer still records its findings with `request-changes`, and drover refuses the send-back, keeps the findings and parks the item for the operator.
@@ -643,6 +645,10 @@ Correcting downward is the point, and `audit` prints `(DOWNGRADED from …)` so 
 It runs `[drive] merge_gate` and reads back what the last review concluded, so an open pull request means both have passed rather than that somebody finished writing.
 A branch whose review sent work back gets none: the fix belongs on the branch, and a document saying the branch may merge would be saying it about work that came back.
 `--force` opens one on your own judgment, which is what a project declaring no merge gate has instead.
+
+The pull request is published text, so it names no item id: an id resolves against a backlog only the operator holds.
+Its title renders from [`[github] pr_title`](configuration.md#github), the item's title by default, and on a squash merge that title becomes the trunk commit's subject.
+The body opens on the title, says in words whether the merge gate passed and what level a review recorded, names any unmerged dependency by its issue (`#41`) or, lacking one, its title, and lists the issues the item claims as `Related:` without a closing keyword.
 
 Then merge it however your project merges pull requests: by hand, with `gh pr merge`, or a button in a browser.
 drover has no opinion about how a merge happens, and `finish` records one it did not perform.

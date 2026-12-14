@@ -552,6 +552,9 @@ Then:
   `FIX-IN-REVIEW` correction no numbered requirement traces to is not code the
   level certifies, so it does not make this session an author of it. Anything
   else does.
+- An item id or requirement number the branch adds outside the run's report (a
+  commit message, a comment, a test name, a doc) is a `REPORT-ONLY` finding
+  naming the line: it costs no round. Your own `review:` commits name neither.
 - Declare anything you changed outside the branch. Rebuilding a local stack,
   seeding or deleting fixture rows, touching a shared database: say so, and say
   whether you put it back. A reviewer who mutates shared state quietly leaves
