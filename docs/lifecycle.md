@@ -43,6 +43,7 @@ Filing an unmet requirement instead of returning it merges the item incomplete a
 | Run the live check by hand                         | `drover live <id>`                                      | no: it runs against real hosts                                                                 |
 | Send the review's findings back to the branch      | `drover request-changes <id> -f <file>`                 | **yes**: it rewrites one section of the body and appends a body digest row and a `changes` row |
 | Record a property every later pass must keep       | `drover invariant <id> -f <file>`                       | **yes**: it appends to one section of the body, and writes no ledger row but its body digest   |
+| Remove an invariant that governs process, not code | `drover invariant <id> --remove <n> --reason "<why>"`   | no: every later pass audits against it                                                         |
 | Close a block whose findings the branch fixed      | `drover close-changes <id>`                             | **yes**: it rewrites that section, and writes no ledger row but its body digest                |
 | Move work a contract never named into its own item | `drover split <id> --into <kind> "<title>" -f <file>`   | **yes**: it scaffolds one item and blocks one of the two on the other                          |
 | Link an issue this run fixed                       | `drover link <id> <n>`                                  | **yes**: it rewrites one frontmatter line and reads the tracker to check the number            |
@@ -488,7 +489,7 @@ A review that runs `close-changes` and then audits reads as `passed` in a drive 
 ### Invariants
 
 A finding names the case that broke.
-What the case taught you is a property, and the body has a third section for it: `drover invariant <id> -f <file>` appends under `## Invariants` and replaces nothing, ever.
+What the case taught you is a property, and the body has a third section for it: `drover invariant <id> -f <file>` appends under `## Invariants` and replaces nothing.
 
 The two other sections both lose it.
 Requirements are frozen once accepted, and `request-changes` refuses a write that would change their count.
@@ -503,6 +504,19 @@ Both prompts render this section above the findings, so every later pass reads w
 drover holds a review to that.
 When a review sends back a requirement the previous review's request also named, `request-changes` refuses, exit 3, until `drover invariant` has written something since; the refusal writes nothing and records no row.
 A number given to `--still-open` or `--operator` is exempt, since repeating it is the point of both flags.
+
+An invariant is a property of the product and names the requirement it protects.
+One about how a run reports, maps its tests or conducts its session lets every later pass send the branch back over paperwork, so the operator removes it:
+
+```bash
+drover invariant 7 --remove 3 --reason "governs the report, not the product"
+```
+
+The number is the invariant's place among the section's top-level bullets, counted from 1; a number past the end refuses and lists them.
+`--remove` takes the bullet and its indented continuation lines, and the heading too when nothing is left under it.
+It keeps the removed text and the reason beside the saved reports as `<stem>-<slug>.invariant-removed-N.md` and appends a body row with `cmd` `invariant-remove`, so the body needs no `touch` afterwards.
+Like any write that changes the contract, it leaves a recorded review pass stale.
+It refuses inside any session drover launched.
 
 An unmet requirement does not lower the audit level either way.
 `verified` records how hard the reviewer looked, not how the item scored, so tracing all four and returning one is still a full trace.
