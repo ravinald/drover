@@ -98,7 +98,7 @@ func TestAcceptPublishesTheItem(t *testing.T) {
 	log := stubMirrorGH(t, bin, false)
 	reqs := "1. First thing\n   continued here.\n2. Second thing"
 	writeFile(t, filepath.Join(bin, "view-77.json"),
-		`{"number":77,"title":"Publish me","state":"OPEN","body":`+jsonString(mirrorBody("B1", reqs))+
+		`{"number":77,"title":"Publish me","state":"OPEN","body":`+jsonString(mirrorBody(reqs))+
 			`,"labels":[{"name":"drover"}],"blockedBy":{"nodes":[]}}`)
 	t.Chdir(dir)
 
@@ -204,9 +204,9 @@ func TestCheckReportsDriftAndStaleMirrors(t *testing.T) {
 	bin := ghPATH(t)
 	stubMirrorGH(t, bin, false)
 	writeFile(t, filepath.Join(bin, "list.json"), `[`+
-		`{"number":77,"title":"Drifted","state":"OPEN","body":`+jsonString(mirrorBody("B1", "1. Do something else."))+
+		`{"number":77,"title":"Drifted","state":"OPEN","body":`+jsonString(mirrorBody("1. Do something else."))+
 		`,"labels":[{"name":"drover"},{"name":"drover:merged"}],"blockedBy":{"nodes":[]}},`+
-		`{"number":78,"title":"Agrees","state":"OPEN","body":`+jsonString(mirrorBody("B2", "1. Do it."))+
+		`{"number":78,"title":"Agrees","state":"OPEN","body":`+jsonString(mirrorBody("1. Do it."))+
 		`,"labels":[{"name":"drover"},{"name":"drover:ready"}],"blockedBy":{"nodes":[]}}]`)
 
 	rep := openIn(t, dir).checkReport()
@@ -419,7 +419,7 @@ func labelProject(t *testing.T) (dir, log string) {
 	bin := ghPATH(t)
 	log = stubMirrorGH(t, bin, false)
 	writeFile(t, filepath.Join(bin, "view-77.json"),
-		`{"number":77,"title":"Watched","state":"OPEN","body":`+jsonString(mirrorBody("B1", "1. Do it."))+
+		`{"number":77,"title":"Watched","state":"OPEN","body":`+jsonString(mirrorBody("1. Do it."))+
 			`,"labels":[{"name":"drover"},{"name":"drover:ready"}],"blockedBy":{"nodes":[]}}`)
 	t.Chdir(dir)
 	return dir, log
@@ -466,7 +466,7 @@ func TestCheckComparesAScaffoldsIssue(t *testing.T) {
 	bin := ghPATH(t)
 	stubMirrorGH(t, bin, false)
 	writeFile(t, filepath.Join(bin, "list.json"), `[`+
-		`{"number":77,"title":"Withdrawn","state":"OPEN","body":`+jsonString(mirrorBody("B1", "1. As published."))+
+		`{"number":77,"title":"Withdrawn","state":"OPEN","body":`+jsonString(mirrorBody("1. As published."))+
 		`,"labels":[{"name":"drover"},{"name":"drover:ready"}],"blockedBy":{"nodes":[]}}]`)
 
 	rep := openIn(t, dir).checkReport()
@@ -582,7 +582,7 @@ func TestUnshelveBringsTheIssueBack(t *testing.T) {
 	bin := ghPATH(t)
 	log := stubMirrorGH(t, bin, false)
 	writeFile(t, filepath.Join(bin, "view-77.json"),
-		`{"number":77,"title":"Back after all","state":"CLOSED","body":`+jsonString(mirrorBody("F3", "1. As published."))+
+		`{"number":77,"title":"Back after all","state":"CLOSED","body":`+jsonString(mirrorBody("1. As published."))+
 			`,"labels":[{"name":"drover"},{"name":"drover:deferred"}],"blockedBy":{"nodes":[]}}`)
 	t.Chdir(dir)
 
@@ -613,7 +613,7 @@ func TestUnshelveKeepsAScaffoldsDraftOffItsIssue(t *testing.T) {
 	bin := ghPATH(t)
 	log := stubMirrorGH(t, bin, false)
 	writeFile(t, filepath.Join(bin, "view-77.json"),
-		`{"number":77,"title":"Back after all","state":"CLOSED","body":`+jsonString(mirrorBody("F3", "1. As published."))+
+		`{"number":77,"title":"Back after all","state":"CLOSED","body":`+jsonString(mirrorBody("1. As published."))+
 			`,"labels":[{"name":"drover"},{"name":"drover:deferred"}],"blockedBy":{"nodes":[]}}`)
 	t.Chdir(dir)
 

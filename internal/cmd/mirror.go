@@ -136,11 +136,13 @@ var memberLabel = gh.Label{Name: mirrorMember, Color: "0E8A16",
 	Description: "Mirrors a drover backlog item; the backlog file is the contract"}
 
 // mirrorBody is the whole issue body: the line saying which side is the
-// contract, then the requirements between fences.
-func mirrorBody(id, requirements string) string {
-	return fmt.Sprintf("drover item %s. The backlog file is the contract and this issue is a mirror of it: "+
+// contract, then the requirements between fences. It names no item id: the
+// issue number is the public handle, and the frontmatter's issue key is what
+// ties the two together.
+func mirrorBody(requirements string) string {
+	return fmt.Sprintf("This issue mirrors a drover backlog item. The backlog file is the contract: "+
 		"edit the file, not this text, because nothing here is read back.\n\n%s\n%s\n%s\n",
-		id, mirrorOpen, requirements, mirrorClose)
+		mirrorOpen, requirements, mirrorClose)
 }
 
 var rawMaterial = regexp.MustCompile(`(?ms)^--- raw material:.*?^--- end raw material ---[ \t]*$`)
@@ -232,7 +234,7 @@ func (s *session) publish(it backlog.Item) error {
 	}
 	id := it.ID.Bare()
 	if issueOf(it) == 0 {
-		n, err := gh.CreateIssue(s.labels(), it.Title(), mirrorBody(id, mirrorRequirements(it.Body)), []gh.Label{memberLabel}, 0)
+		n, err := gh.CreateIssue(s.labels(), it.Title(), mirrorBody(mirrorRequirements(it.Body)), []gh.Label{memberLabel}, 0)
 		if err != nil {
 			mirrorWarn("%s was not published: %v", id, err)
 			return nil
@@ -505,7 +507,7 @@ func (s *session) writeRequirements(m mirrorIssue, it backlog.Item) {
 	if ok && got == reqs {
 		return
 	}
-	body := mirrorBody(it.ID.Bare(), reqs)
+	body := mirrorBody(reqs)
 	if err := gh.EditIssue(s.labels(), m.Number, nil, nil, &body); err != nil {
 		mirrorWarn("issue %s still carries %s's old requirements: %v", s.issueRefTo(os.Stderr, m.Number), it.ID.Bare(), err)
 	} else if ok {

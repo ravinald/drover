@@ -346,6 +346,8 @@ func TestOwnersAreTheParentItemAndEveryOwnerLine(t *testing.T) {
 		{"two owner lines", rawIssue{Number: 3, Body: "Owner: B7\r\n  Owner: E4  \n"}, []string{"B7", "E4"}},
 		{"both at once", rawIssue{Number: 4, Parent: parent(20), Body: "Owner: B7\nOwner: E4"}, []string{"E4", "B7"}},
 		{"neither", rawIssue{Number: 5, Body: "Owner: B7, maybe B8\nowner: B9\nthe Owner: B6 line"}, nil},
+		{"comment form", rawIssue{Number: 8, Body: "found in review\n\n" + OwnerLine("B7") + "\n"}, []string{"B7"}},
+		{"comment and bare", rawIssue{Number: 9, Body: "<!--Owner: E4-->\nOwner: B7"}, []string{"E4", "B7"}},
 		{"parent that is no item's issue", rawIssue{Number: 6, Parent: parent(99)}, nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {

@@ -479,6 +479,11 @@
           "minimum": 1,
           "default": 300,
           "description": "Issues read in one call. Hitting it is reported, never silent."
+        },
+        "pr_title": {
+          "type": "string",
+          "default": "{{ .Title }}",
+          "description": "Template for a pull request's title, over the same data as [run] branch. The default is the item's title alone; {{ .ID }}: {{ .Title }} puts the id back."
         }
       }
     },

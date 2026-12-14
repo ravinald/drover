@@ -1023,7 +1023,7 @@ This renders an Obsidian table that colors each row, says how long ago it moved,
       "kind": "follow-up",
       "id": "12",
       "reason": "the contract checks assert format, not behavior (unowned: no item owns it)",
-      "command": "make #12 a sub-issue of the owning item's issue or add an Owner: <id> line, or close it"
+      "command": "give #12 an owner (a sub-issue of that item's issue, or an \"<!-- Owner: <id> -->\" line), or close it"
     }
   ]
 }

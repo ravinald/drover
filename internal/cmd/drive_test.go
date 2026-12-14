@@ -1645,6 +1645,55 @@ func TestAPushNamesABranchNothingCreated(t *testing.T) {
 	}
 }
 
+// The title becomes the squash commit's subject on the trunk, read by people with
+// no backlog, so it carries the item's title and no id unless the project asks.
+func TestOpenPRTitlesThePullRequestFromTheTemplate(t *testing.T) {
+	for _, c := range []struct{ name, tmpl, want string }{
+		{"default", "", "--title First"},
+		{"the id back", "{{ .ID }}: {{ .Title }}", "--title 1: First"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s := driveProject(t)
+			if c.tmpl != "" {
+				s.cfg.GitHub.PRTitle = c.tmpl
+			}
+			bin := t.TempDir()
+			log := filepath.Join(t.TempDir(), "gh.log")
+			t.Setenv("DROVER_TEST_GH_LOG", log)
+			stub(t, filepath.Join(bin, "gh"), "#!/bin/sh\n"+
+				"if [ \"$1 $2\" = 'auth status' ]; then exit 0; fi\n"+
+				"printf '%s\\n' \"$*\" >> \"$DROVER_TEST_GH_LOG\"\n"+
+				"case \"$1 $2\" in 'pr create') echo 'https://example.invalid/o/r/pull/8' ;; *) echo '[]' ;; esac\n")
+			t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+			git(t, s.cfg.Root, "switch", "-q", "-c", "first")
+			it, err := s.item("1")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := s.openPR(it, "first", "main", s.factsFor(it)); err != nil {
+				t.Fatal(err)
+			}
+			creates := prCreates(t, log)
+			if len(creates) != 1 || !strings.Contains(creates[0], c.want+" --body") {
+				t.Errorf("pr create calls %q, want one carrying %q", creates, c.want)
+			}
+		})
+	}
+}
+
+// Blocked on names each dep the way a stranger can follow it.
+func TestTheBodyNamesBlockingDepsByIssueOrTitle(t *testing.T) {
+	body := openPRBody(prFacts{Gated: true, BlockedOn: []string{"B3", "F12"}, BlockedRefs: []string{"#41", `"Cache the index"`}})
+	if !strings.Contains(body, `Blocked on #41, "Cache the index": the merge waits`) {
+		t.Errorf("the body does not name the blocking deps publicly:\n%s", body)
+	}
+	for _, id := range []string{"B3", "F12"} {
+		if strings.Contains(body, id) {
+			t.Errorf("the body carries the item id %s:\n%s", id, body)
+		}
+	}
+}
+
 // A correction pass returns to the same branch, so finding a pull request already
 // open is the ordinary case. Opening a second splits the review history of one
 // contract across two places.
@@ -1706,7 +1755,7 @@ func TestTheDryRunNamesThePushAndThePullRequest(t *testing.T) {
 // carrying the operator's home directory into a document strangers read.
 func TestTheBodyNamesTheGateKeyAndNotItsArgv(t *testing.T) {
 	body := openPRBody(prFacts{Gated: true, Level: "reviewed", By: "agent"})
-	if !strings.Contains(body, "[drive] merge_gate exit 0") {
+	if !strings.Contains(body, "the merge gate passed, and a review recorded the change as reviewed") {
 		t.Errorf("the body does not say what passed:\n%s", body)
 	}
 	for _, leak := range []string{"/Users/", "/home/", "/private/tmp", "/var/folders"} {
@@ -2084,10 +2133,8 @@ func TestTheBodyNamesTheItemItIsAbout(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := openPRBody(s.factsFor(it))
-	for _, want := range []string{"1", it.Meta["title"]} {
-		if !strings.Contains(body, want) {
-			t.Errorf("the body omits %q:\n%s", want, body)
-		}
+	if !strings.HasPrefix(body, "## Summary\n\n"+it.Title()+".") {
+		t.Errorf("the body does not open on the item's title:\n%s", body)
 	}
 	// Identity comes from the item, not from a constant: a body assembled without
 	// one has to say so rather than invent a name.

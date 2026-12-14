@@ -644,11 +644,11 @@ The vocabulary in this section, the owners, the severity ranking and every count
 | `<follow_up_label>`                            | **Membership.** The issue is a follow-up.                                                                                                               |
 | `<severity_prefix>critical\|high\|medium\|low` | Severity, spelled out so the label needs no legend. It reads back as the word, and an item's frontmatter shorthand (`C`, `H`, `M`, `L`) ranks the same. |
 | Sub-issue parent                               | **Owner**, when the parent is the `issue:` of a backlog item.                                                                                           |
-| `Owner: <id>` line in the body                 | **Owner**, one per line, any number of them. Bare ids only: `Owner: 2b`, never `Owner: 02b`.                                                            |
+| `Owner: <id>` line in the body                 | **Owner**, one per line, any number of them, bare or as `<!-- Owner: <id> -->`. Bare ids only: `Owner: 2b`, never `Owner: 02b`.                         |
 
 drover reads owners from links rather than labels: one label per item is a foreign key the tracker has to hold for every item the project ever wrote.
 It reads both sources and takes their union, so an issue that is a sub-issue of B12's issue and also says `Owner: B14` belongs to both.
-A follow-up drover files itself (`finish`'s post-check failure, `drover follow-up`, the review flow in `AGENTS.md`) is created as a sub-issue of the owner's issue when the owning item names one, and carries an `Owner: <id>` line otherwise.
+A follow-up drover files itself (`finish`'s post-check failure, `drover follow-up`, the review flow in `AGENTS.md`) is created as a sub-issue of the owner's issue when the owning item names one, and carries an `<!-- Owner: <id> -->` line otherwise, which renders as nothing.
 It never gets an owner label.
 By hand:
 
