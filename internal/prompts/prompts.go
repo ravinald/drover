@@ -282,6 +282,16 @@ type Round struct {
 	Path     string
 }
 
+// Amended is an amend recorded after the last implementing run on the item:
+// the requirement counts before and after, where the replaced list is kept, and
+// when. A run that follows one is the first to see the new contract, and its
+// branch was written against the old one.
+type Amended struct {
+	Date     string
+	From, To int
+	Kept     string
+}
+
 // Position is one lifecycle step and the steps a copy of the lifecycle has to
 // place it between, each named as the bare command. A copy states the order by
 // listing commands and most of them list only some, so the value is a set of
@@ -597,6 +607,10 @@ type Data struct {
 	Rounds, MaxReviewRounds int
 	Capped                  bool
 
+	// Amended is the amend this run is the first to implement, nil when the
+	// last run already saw the contract as it stands.
+	Amended *Amended
+
 	// Trail is every sent-back section before the one in the body, oldest first, empty
 	// until a second round lands. See prompts.Round.
 	Trail []Round
@@ -825,6 +839,7 @@ func Sample() Data {
 		Rounds:           1,
 		MaxReviewRounds:  1,
 		Capped:           true,
+		Amended:          &Amended{Date: "2026-01-01", From: 1, To: 2, Kept: "reports/1.amend-1.md"},
 		Trail:            []Round{{Number: 1, Date: "2026-01-01", Headline: "sample headline", Path: "reports/1.md"}},
 		Conflict: &Conflict{Trunk: "origin/main", Commit: "abc1234", Paths: []ConflictPath{{Path: "sample.go",
 			Items: []ConflictItem{{ID: "2", Title: "Sample dep", Unreadable: "sample reason",

@@ -254,7 +254,7 @@ func (s *session) reviewData(it backlog.Item) (prompts.Data, error) {
 	d.Recent.Commits, d.Recent.Unavailable = s.recentCommits(d.Branch)
 	d.Modified, d.Unnamed, d.ScopeUnavailable = s.scopeOfDiff(d.Branch, it.Body)
 	d.MaxReviewRounds = s.cfg.Review.MaxReviewRounds
-	d.Capped = d.MaxReviewRounds > 0 && d.Rounds >= d.MaxReviewRounds
+	d.Capped = d.MaxReviewRounds > 0 && s.ledger.Counts(it.ID.Bare()).Rounds >= d.MaxReviewRounds
 
 	// A missing log is a normal state; a log with no result is a different one.
 	if vd, logPath, err := s.reportData(it); err == nil {

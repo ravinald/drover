@@ -744,7 +744,7 @@ func (s *session) rows() []Row {
 			Runs:        c.Of(ledger.StageImplement),
 			Audits:      c.Audits,
 			Rounds:      c.ChangesRequested,
-			Capped:      s.cfg.Review.MaxReviewRounds > 0 && c.ChangesRequested >= s.cfg.Review.MaxReviewRounds,
+			Capped:      s.cfg.Review.MaxReviewRounds > 0 && c.Rounds >= s.cfg.Review.MaxReviewRounds,
 			Pass:        pass,
 			PassStale:   stale,
 			Live:        s.liveReport(it),

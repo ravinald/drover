@@ -788,7 +788,7 @@ Put the project-specific half of your review doctrine (the security principles, 
 
 | Key                 | Meaning                                                                                                                                |
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `max_review_rounds` | How many times a review may send one item back before `drover request-changes` refuses. An absent key means `4`, and `0` means no cap. |
+| `max_review_rounds` | How many times a review may send one item back since its last `amend` before `drover request-changes` refuses. An absent key means `4`, and `0` means no cap. |
 
 `max_review_rounds` bounds a review loop that converges without terminating: each pass is correct on its own, the diffs get smaller, and nothing stops.
 Attended, that costs patience.
@@ -797,6 +797,7 @@ Driven unattended it costs money until something outside drover intervenes, whic
 Four unless you type a number.
 Across two projects' drives, every item a review sent back more than four times either parked anyway or spent its later rounds on one requirement, each round a full implementing session, so the cap parks an item for a decision before it pays for those rounds.
 Set `0` to turn the cap off, or a higher number where an item has gone round the loop more than four times and merged correctly.
+The count starts again at an `amend`, because the rounds before it were spent against requirements the item no longer has; only the operator can amend, so no review resets its own budget.
 At the cap the review prompt still instructs `drover request-changes`, and says drover will refuse the send-back, keep the findings and park the item for the operator, so a reviewer records what it found without filing it.
 The refused findings are kept as `<stem>-<slug>.refused-N.md` beside the kept rounds, and `drive` parks the item `needs_decision` naming that file.
 

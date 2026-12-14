@@ -2166,10 +2166,11 @@ It is the same statement the table makes with its `⚠`.
 `rounds` is how many times a review sent this item back, and it is the one count present at zero: omitting it would leave a consumer unable to tell "never sent back" from a field nobody wrote.
 It does not decide whether a clean-looking review merges: the body digest does, and a `body_edited` or `no_digest` park is explained by the ledger's body rows rather than by `rounds` at zero.
 `max_review_rounds` is the project's limit, absent when it set none, and `at_limit` says the next `drover request-changes` would refuse.
+The limit counts rounds since the item's last `amend`; `rounds_since_amend` carries that count when an amend made it differ from `rounds`, and is absent otherwise.
 `status --json` carries `rounds` and `at_limit` too, both omitted at zero, because it is an array over the whole backlog.
 `verify_send_backs`, `conflict_send_backs` and `numbered_send_backs` count the times drive sent the branch back on its own evidence, by the `changes_source` of the row, each absent at zero; none of them is in `rounds`, because none is a review round.
 
-`review_result` is what the most recent `drive` read from the item's last review, one of the [park tokens](#park-details) or `passed`, and `review_result_stale` says the item has run since, which leaves the result a record of that pass rather than a statement about the branch as it stands.
+`review_result` is what the most recent `drive` read from the item's last review, one of the [park tokens](#park-details) or `passed`, and `review_result_stale` says the item has run or had its requirements changed (`amend`, `invariant`, `split`, `touch`) since, which leaves the result a record of that pass rather than a statement about the branch as it stands.
 Both are on `status --json` and `show --json`.
 An absent `review_result` is not a review that found nothing: it says no drive ever computed one, which is the manual lifecycle, and `drover open-pr` reads the audit, `changes` and body digest rows instead and names which authority answered.
 A stale `review_result` with a review recorded after it gets the same treatment: `open-pr` sets it aside, names its token and date, and hands the answer to the ledger reading of that later review.

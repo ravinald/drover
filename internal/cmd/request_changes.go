@@ -161,7 +161,7 @@ change the numbered requirements, refuses evidence whose only findings are
 		// the cap reports the missing flag rather than the cap: the caller can
 		// act on the first, and the second is not their decision to make.
 		if limit := s.cfg.Review.MaxReviewRounds; limit > 0 {
-			if n := s.ledger.Counts(it.ID.Bare()).ChangesRequested; n >= limit {
+			if n := s.ledger.Counts(it.ID.Bare()).Rounds; n >= limit {
 				if !requestChangesOverLimit {
 					// Recorded before the refusal, because the refusal is the
 					// evidence. Without a row, a review that wanted to send work
