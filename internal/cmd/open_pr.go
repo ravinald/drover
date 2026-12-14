@@ -23,8 +23,9 @@ var openPRForce bool
 // would be the round-one copy `reports.Write` refuses to replace, and nobody
 // reading the pull request could tell.
 type prFacts struct {
-	// ID and Title name the item. A pull request body is read by people who have
-	// the branch name and nothing else, and the branch name is a slug.
+	// ID and Title name the item. The body states the title only: it is read by
+	// people with the branch name and nothing else, and an item id resolves
+	// against a backlog none of them holds. ID stays for drover's own messages.
 	ID, Title string
 	// Gated is whether [drive] merge_gate exited 0. The body names the key and
 	// never the argv: a gate declared by absolute path names one machine, and
@@ -38,6 +39,9 @@ type prFacts struct {
 	// them named and the merge does not follow, because the branch is sound and
 	// the work it waits on is somebody else's to accept.
 	BlockedOn []string
+	// BlockedRefs is BlockedOn as a stranger can follow it: each dep's issue as
+	// #n where it has one, and its title otherwise.
+	BlockedRefs []string
 	// Closes is the issues the item claims to resolve, referenced and never
 	// closed from here. GitHub's own keyword reads `Closes #1, #2` as one
 	// reference, and `finish` closes on a recorded disposition instead.
@@ -70,8 +74,14 @@ func (s *session) openPR(it backlog.Item, branch, trunk string, f prFacts) (prop
 		s.recordPR(it.ID.Bare(), branch, n)
 		return proposal{Number: n}, nil
 	}
-	n, err := gh.CreatePR(labels, branch, trunk,
-		it.ID.Bare()+": "+it.Meta["title"], openPRBody(f))
+	title, err := prompts.Render("pr_title", s.cfg.GitHub.PRTitle, s.localData(it))
+	if err != nil {
+		return proposal{}, fmt.Errorf("[github] pr_title: %w", err)
+	}
+	if title = strings.TrimSpace(title); title == "" {
+		return proposal{}, fmt.Errorf("[github] pr_title rendered nothing for %s; a pull request needs a title", it.ID.Bare())
+	}
+	n, err := gh.CreatePR(labels, branch, trunk, title, openPRBody(f))
 	if err != nil {
 		return proposal{}, err
 	}
@@ -111,26 +121,26 @@ func (s *session) recordPR(id, branch string, n int) {
 func openPRBody(f prFacts) string {
 	var b strings.Builder
 	b.WriteString("## Summary\n\n")
-	if f.ID != "" || f.Title != "" {
-		b.WriteString(strings.TrimSpace(f.ID+" "+f.Title) + ".\n\n")
+	if t := strings.TrimSpace(f.Title); t != "" {
+		b.WriteString(strings.TrimSuffix(t, ".") + ".\n\n")
 	}
 	b.WriteString("Verified: ")
 	if f.Gated {
-		b.WriteString("[drive] merge_gate exit 0")
+		b.WriteString("the merge gate passed")
 	} else {
-		b.WriteString("no [drive] merge_gate exit 0 on record")
+		b.WriteString("no merge gate pass is on record")
 	}
 	if f.Level != "" {
-		b.WriteString(", review recorded " + f.Level)
+		b.WriteString(", and a review recorded the change as " + f.Level)
 		if f.By != "" {
-			b.WriteString(", code by " + f.By)
+			b.WriteString(" (code by " + f.By + ")")
 		}
 	} else {
-		b.WriteString(", and no audit row: nobody has recorded a level")
+		b.WriteString(", and no review has recorded a level")
 	}
 	b.WriteString(".\n")
-	if len(f.BlockedOn) > 0 {
-		b.WriteString("\nBlocked on " + strings.Join(f.BlockedOn, ", ") +
+	if len(f.BlockedRefs) > 0 {
+		b.WriteString("\nBlocked on " + strings.Join(f.BlockedRefs, ", ") +
 			": the merge waits until each has finished.\n")
 	}
 	if len(f.Closes) > 0 {
@@ -146,7 +156,7 @@ func openPRBody(f prFacts) string {
 // factsFor gathers what the body states for one item.
 func (s *session) factsFor(it backlog.Item) prFacts {
 	st := s.ledger.State(it.ID.Bare())
-	return prFacts{
+	f := prFacts{
 		ID:        it.ID.Bare(),
 		Title:     it.Meta["title"],
 		Gated:     len(s.cfg.Loop.MergeGate) > 0 && !openPRForce,
@@ -155,6 +165,27 @@ func (s *session) factsFor(it backlog.Item) prFacts {
 		BlockedOn: backlog.MissingDeps(it, s.done),
 		Closes:    backlog.Ints(it.Get(closesKey)),
 	}
+	for _, id := range f.BlockedOn {
+		f.BlockedRefs = append(f.BlockedRefs, s.publicRef(id))
+	}
+	return f
+}
+
+// publicRef names an item in text drover publishes: its issue as #n when it has
+// one, its title otherwise, and its id only when neither can be read. The id
+// resolves against a backlog only the operator holds.
+func (s *session) publicRef(id string) string {
+	it, err := s.item(id)
+	if err != nil {
+		return id
+	}
+	if n := issueOf(it); n != 0 {
+		return "#" + strconv.Itoa(n)
+	}
+	if t := strings.TrimSpace(it.Title()); t != "" {
+		return "\"" + t + "\""
+	}
+	return id
 }
 
 // sinceLastReview is every row an item gained after its most recent review stage

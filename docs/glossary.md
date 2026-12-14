@@ -400,7 +400,7 @@ The labels and links drover puts on tracker issues.
 | `drover:implemented` | Mirror label for an implemented item.                                                        |
 | `drover:merged`      | Mirror label for a merged item.                                                              |
 | `drover:deferred`    | Mirror label for a shelved item.                                                             |
-| `Owner: <id>`        | A line in a follow-up's body naming its owner item.                                          |
+| `Owner: <id>`        | A line in a follow-up's body naming its owner item, bare or inside an HTML comment.          |
 | sub-issue link       | A follow-up linked under the owner item's issue, which makes that item its owner.            |
 
 ## Supervise actions and policies
@@ -481,7 +481,7 @@ The `.drover.toml` sections, with the keys whose names carry drover vocabulary.
 | `[finish]`                   | `post_check`, the command run after each finish.                                                                                                                                                        |
 | `[live]`                     | `default`, `wait`, and one `[live.<name>]` check run before the merge.                                                                                                                                  |
 | `[numbered_files]`           | Globs of numbered files that must not share a number.                                                                                                                                                   |
-| `[github]`                   | `repo`, `follow_up_label`, `severity_prefix` and `page_limit`.                                                                                                                                          |
+| `[github]`                   | `repo`, `follow_up_label`, `severity_prefix`, `page_limit` and `pr_title`.                                                                                                                              |
 | `[forge]`                    | How drive reads forge checks: `infra_patterns`, `failure_patterns`, `reruns` and `checks_wait`.                                                                                                         |
 | `[usage]`                    | How status reads usage rows, and when drive warns and holds: `weekly_budget`, `reset`, `session_max_hours`, `context_warn`, and the tables `[usage.weekly]`, `[usage.five_hour]` and `[usage.overage]`. |
 | `"off"`                      | A `[usage]` level written as unset, so a project can remove one the per-user file sets: `pause_remaining = "off"`. Any number, `0` included, is a level.                                                |

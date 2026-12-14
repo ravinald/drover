@@ -251,6 +251,10 @@ Definition of done:
   with it. Your report carries one line per requirement mapping its number to
   that test's name (`3: TestRefusesPastCap`); a requirement with no test is
   reported unmet, whatever the code does. The review reads that map first.
+- {{ .ID }} and its requirement numbers stay in that map. Commit messages, code
+  and test comments, test names and docs describe the behavior, and cite a
+  tracker issue by number where one exists: someone reading the code later has
+  no backlog to look the id up in.
 - A test carried in a sent-back section of this item is committed unchanged and
   passes. Rewriting it to pass is not fixing what it found.
 {{ block "scope" . }}- Smallest diff that does it. Touch no file the requirements do not name or imply.
