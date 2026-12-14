@@ -704,6 +704,7 @@ func TestAPassGoesStaleWhenTheContractChanges(t *testing.T) {
 		amend,
 		{ID: "1", Amend: &Amendment{From: 9, To: 13}, Date: "2026-12-13"},
 		BodyRow("1", "sha256:c", Author{Cmd: CmdInvariant, Actor: by.Actor}),
+		BodyRow("1", "sha256:c2", Author{Cmd: CmdInvariantRemove, Actor: by.Actor}),
 		BodyRow("1", "sha256:d", Author{Cmd: CmdSplit, Actor: by.Actor}),
 		BodyRow("1", "sha256:e", Author{Cmd: CmdTouch, Actor: by.Actor}),
 	} {
