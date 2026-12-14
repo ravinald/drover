@@ -694,8 +694,8 @@ func TestAPassGoesStaleWhenTheItemRunsAgain(t *testing.T) {
 	}
 }
 
-// A pass reviewed a contract. community-core's F10 passed at R1-R9, was amended
-// to R13, and drive would have merged the branch from the old pass.
+// A pass reviewed a contract. An item that passed at nine requirements and was
+// then amended to thirteen would otherwise merge from the old pass.
 func TestAPassGoesStaleWhenTheContractChanges(t *testing.T) {
 	base := []Row{{ID: "1", Pass: "passed", Date: "2026-12-13"}}
 	by := Author{Actor: "operator"}
