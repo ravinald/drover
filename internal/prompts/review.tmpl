@@ -104,7 +104,11 @@ catch it.
 
 Add to it rather than restating it. A property this pass established goes in
 with `drover invariant {{ .ID }} -f <file>`, which appends and touches nothing else;
-the defect that taught you the property goes in the request for changes.
+the defect that taught you the property goes in the request for changes. An
+invariant is a property of the product and names the requirement it protects.
+How a run reports, maps its tests or conducts its session is not one, and an
+invariant written about it lets every later pass send the branch back over
+paperwork.
 {{ end }}
 {{- if .Cleared }}
 What the last pass recorded in the item body's own
@@ -131,7 +135,8 @@ ledger records that a request for changes happened and a digest of it, never the
 
 If you send back a requirement this block also named, write the property behind
 it first with `drover invariant {{ .ID }} -f <file>`: what the code must keep true
-for that requirement, which the fixes so far each broke in a new place. A second
+for that requirement, which the fixes so far each broke in a new place. It is a
+property of the code, never of the run's report or process. A second
 round on one requirement is the sign that property is missing, and
 `request-changes` refuses that send-back until an invariant has been written
 since the last one.
@@ -325,10 +330,13 @@ the code on its own terms and say so in the note.
 Then:
 - Before reading anything else, check the run's requirement-to-test map: its
   report carries one line per numbered requirement naming the test that fails
-  without the change. A requirement with no line, or a line naming a test the
-  branch does not hold, is unmet and goes back as `BRANCH-REQUIREMENT` whatever
-  the code looks like. Then read each mapped test against its requirement: one
-  that would pass on the trunk proves nothing about the change.
+  without the change. For a requirement with no line, or a line naming a test
+  the branch does not hold, find the test yourself: one the branch holds that
+  fails without the change discharges it, and the missing line is
+  `REPORT-ONLY`, costing no round. No such test is an unmet requirement and
+  goes back as `BRANCH-REQUIREMENT` whatever the code looks like. Then read each
+  mapped test against its requirement: one that would pass on the trunk proves
+  nothing about the change.
 {{- block "verify" . }}
 {{- if and .VerifyCommand .MergeGate }}
 - Do not re-run the full verify command ({{ .VerifyCommand }}). The implementing session
@@ -465,7 +473,10 @@ Then:
   as a fenced block in the file or the path and name of a test already on the
   branch, and you ran it and saw it fail. The next run commits that test unchanged and makes it
   pass, so a finding without one is a finding the fix can claim to close
-  without anyone being able to check.
+  without anyone being able to check. That test exercises the product. A check
+  of drover's own artifacts (the run's report, the ledger, the item body) stays
+  in your review evidence and is never something the branch must commit: the
+  project's tree carries the application's tests, not this pass's tooling.
 
   `request-changes` replaces that section rather than appending to it, so say which
   requirements now hold and which findings are settled: a block naming gaps a

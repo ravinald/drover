@@ -220,7 +220,8 @@ Then do the part no tool can:
 
 1. **Check the code, not the summary.**
    Read the run's requirement-to-test map before anything else: one line per numbered requirement naming the test that fails without the change.
-   A requirement with no test is unmet.
+   A requirement with no test is unmet; one whose test the branch holds but the map omits is met, and the missing line is `REPORT-ONLY`.
+   A test you require the branch to commit exercises the product; a check of the report, ledger or body stays in your review evidence.
    The self-report is unverified and it lies by omission.
    A requirement met by something unreachable, unowned or unconsumed is not met.
 2. **Treat a flagged dependency as unproven.**

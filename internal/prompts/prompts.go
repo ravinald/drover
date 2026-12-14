@@ -361,7 +361,7 @@ func Destinations() []Destination { return slices.Clone(destinations) }
 var destinations = []Destination{{
 	Token: "BRANCH-REQUIREMENT",
 	Where: "back to the branch",
-	Found: "A numbered requirement of this item, unmet.",
+	Found: "A numbered requirement of this item, unmet. The requirement, not the paperwork about it: a run report or requirement-to-test map that omits a requirement the branch does meet is `REPORT-ONLY`, whatever requirement numbers it can name.",
 	Do:    "Do not file it. Severity does not enter here: the numbered list is the contract, and an unmet requirement is unmet at any size. Nothing has merged and no pull request exists yet, so the branch is still open and the fix belongs on it: report which requirement failed and how you know. Where discharging it would change a contract this list never named, the implementation goes to `SPLIT-OUT` and the requirement stays unmet here. The operator re-runs the item, the run returns to the same branch, and this review runs again. Filing an unmet requirement as an issue merges the item incomplete and leaves a report whose only owner just shipped.",
 }, {
 	Token: "BRANCH-REGRESSION",
@@ -396,7 +396,7 @@ var destinations = []Destination{{
 }, {
 	Token: "REPORT-ONLY",
 	Where: "the report, and nowhere else",
-	Found: "Anything you would not spend a run on, would not file, and cannot correct in this pass.",
+	Found: "Anything you would not spend a run on, would not file, and cannot correct in this pass, and every gap in a drover artifact rather than in the product: a report or test map missing a line, a ledger row, the shape of a note.",
 	Do:    "A finding nobody would schedule needs no tracker row and no backlog body. Say it in the report and stop there.",
 }}
 
