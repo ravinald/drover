@@ -312,7 +312,8 @@ func invariantRefusal(id string, again, last []int) error {
 	return fmt.Errorf("the previous request for changes on %s named %s, and this one sends %s back again with no invariant written since.\n"+
 		"Nothing was written. A requirement that comes back round after round is missing the property its fixes keep breaking, "+
 		"and a finding names only the case that broke.\n"+
-		"Write that property first, as bullets: drover invariant %s -f {file}. Then run this request again. "+
+		"Write that property first, as bullets: drover invariant %s -f {file}. It is a property of the product naming the requirement it protects, "+
+		"never one about the run's report or process. Then run this request again. "+
 		"Every later pass reads the invariant above the findings, and %s's [review] max_review_rounds still bounds the loop",
 		id, intList(last), requirementList(again), id, id)
 }
