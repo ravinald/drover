@@ -46,7 +46,7 @@ A field a command does not fill is present and empty, never absent: a review tem
 | `.Runs`               | int      | Implement launches the ledger records before this pass.                                                                                                                                                                                                       |
 | `.Reviews`            | int      | Review launches drover resolved a runner for.                                                                                                                                                                                                                 |
 | `.Audits`             | int      | Recorded audits.                                                                                                                                                                                                                                              |
-| `.Rounds`             | int      | Times a review has sent it back.                                                                                                                                                                                                                              |
+| `.Rounds`             | int      | Times a review has sent it back since the last `amend`.                                                                                                                                                                                                       |
 | `.Repeated`           | bool     | Method: this item has been round the loop before.                                                                                                                                                                                                             |
 | `.Changes`            | string   | Method: what the last review sent back, the heading excluded.                                                                                                                                                                                                 |
 | `.ChangesHeading`     | string   | Method: the heading `drover request-changes` writes under.                                                                                                                                                                                                    |
@@ -127,25 +127,26 @@ Both would otherwise reach an agent that acts on them.
 `[prompts] review` renders for `drover review`, whose job is to check what the run reported against the contract rather than re-derive either.
 These carry both halves of that comparison.
 
-| Field               | Type          | Notes                                                                                                |
-| ------------------- | ------------- | ---------------------------------------------------------------------------------------------------- |
-| `.Requirements`     | []Requirement | The item's numbered contract. `.Num .Text`                                                           |
-| `.SelfReport`       | string        | What the run reported, from its most recent log.                                                     |
-| `.Outcome`          | string        | That run's one-line result.                                                                          |
-| `.LogPath`          | string        | Where the stream lives. Empty when no log exists.                                                    |
-| `.Unfinished`       | bool          | A log exists but carries no result event.                                                            |
-| `.Level`            | string        | This item's own current audit level, empty when nobody recorded one.                                 |
-| `.By`               | string        | The `--code-by` list on that audit row, as typed.                                                    |
-| `.Note`             | string        | That audit's note, verbatim.                                                                         |
-| `.AuditDate`        | string        | When it was recorded.                                                                                |
-| `.Closes`           | []Resolution  | The tracker issues the item says it resolves.                                                        |
-| `.MaxReviewRounds`  | int           | `[review] max_review_rounds`, zero when uncapped.                                                    |
-| `.Modified`         | int           | Source files this branch changed, tests excluded.                                                    |
-| `.Unnamed`          | []string      | Those the item body never mentions.                                                                  |
-| `.Named`            | int           | Method: the complement, so two numbers cannot disagree.                                              |
-| `.ScopeUnavailable` | string        | Why git could not say, empty when it did.                                                            |
-| `.Capped`           | bool          | The next `drover request-changes` refuses.                                                           |
-| `.Recent`           | Recent        | The last commits on the branch. `.Commits` (`.Abbrev .Lines`), `.Unavailable`, and `.Sizes` as prose |
+| Field               | Type          | Notes                                                                                                                      |
+| ------------------- | ------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `.Requirements`     | []Requirement | The item's numbered contract. `.Num .Text`                                                                                 |
+| `.SelfReport`       | string        | What the run reported, from its most recent log.                                                                           |
+| `.Outcome`          | string        | That run's one-line result.                                                                                                |
+| `.LogPath`          | string        | Where the stream lives. Empty when no log exists.                                                                          |
+| `.Unfinished`       | bool          | A log exists but carries no result event.                                                                                  |
+| `.Level`            | string        | This item's own current audit level, empty when nobody recorded one.                                                       |
+| `.By`               | string        | The `--code-by` list on that audit row, as typed.                                                                          |
+| `.Note`             | string        | That audit's note, verbatim.                                                                                               |
+| `.AuditDate`        | string        | When it was recorded.                                                                                                      |
+| `.Closes`           | []Resolution  | The tracker issues the item says it resolves.                                                                              |
+| `.MaxReviewRounds`  | int           | `[review] max_review_rounds`, zero when uncapped.                                                                          |
+| `.Modified`         | int           | Source files this branch changed, tests excluded.                                                                          |
+| `.Unnamed`          | []string      | Those the item body never mentions.                                                                                        |
+| `.Named`            | int           | Method: the complement, so two numbers cannot disagree.                                                                    |
+| `.ScopeUnavailable` | string        | Why git could not say, empty when it did.                                                                                  |
+| `.Capped`           | bool          | The next `drover request-changes` refuses.                                                                                 |
+| `.Amended`          | *Amended      | The amend this run is the first to implement, nil when the last run saw the contract as it stands. `.Date .From .To .Kept` |
+| `.Recent`           | Recent        | The last commits on the branch. `.Commits` (`.Abbrev .Lines`), `.Unavailable`, and `.Sizes` as prose                       |
 
 `.Unfinished` is a different answer from "never ran", and the distinction is worth branching on: a reviewer told the wrong one reviews the wrong tree.
 An empty `.LogPath` means no run log; a set `.LogPath` with `.Unfinished` means the run is still in flight or it died.

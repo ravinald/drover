@@ -475,8 +475,8 @@ func (s *session) reviewPassedTo(w io.Writer, it backlog.Item) error {
 		switch {
 		case stale:
 			return Refusal{fmt.Errorf(
-				"the last recorded review of %s read %q on %s, and the item has run since.\n"+
-					"That review result is about a commit this branch has moved past, and no review has looked since. "+
+				"the last recorded review of %s read %q on %s, and the item has run or its contract changed since.\n"+
+					"That review result is about a commit or a contract this item has moved past, and no review has looked since. "+
 					"Review it again with `drover review %s --runner <x>` or a drive, or --force",
 				id, token, date, id)}
 		case token != passPassed:

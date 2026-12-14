@@ -7,69 +7,69 @@ One line per term; the pages that explain each one in full are [concepts](concep
 
 Each command, as typed after `drover`.
 
-| Term                    | Meaning                                                                                                              |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `accept`                | Deletes the stop marker from a scaffold, making it runnable.                                                         |
-| `agents`                | Prints the agent instructions generated from this project's config; `--write` writes them into a file.               |
-| `attach`                | Prints a drive's events from the start and follows them until the drive exits.                                       |
-| `amend`                 | Replaces an accepted, unmerged item's numbered requirements and keeps the old list.                                  |
-| `fold`                  | Moves one accepted item's numbered requirements onto another's list and shelves it.                                  |
-| `audit`                 | Appends an audit row: the audit level, who wrote the code (`--code-by`) and who looked (`--reviewer`).               |
-| `check`                 | Validates the config, the backlog, the ledger and the paths between them; exits 2 on findings.                       |
-| `close-changes`         | Replaces the sent-back section of an item with a closed note, writing no request-changes row.                        |
-| `completion`            | Prints a shell completion script; hidden from the listing.                                                           |
-| `completion bash`       | The completion script for bash.                                                                                      |
-| `completion fish`       | The completion script for fish.                                                                                      |
-| `completion powershell` | The completion script for PowerShell.                                                                                |
-| `completion zsh`        | The completion script for zsh.                                                                                       |
-| `config`                | Prints the `.drover.toml` this binary would write for the project today.                                             |
-| `draft`                 | Assembles the prompt for writing a scaffold's numbered requirements.                                                 |
-| `drive`                 | Walks the ready queue unattended: implement, review, update branch, merge gate and merge.                            |
-| `drives`                | Lists every drive this project has run, newest first, and what each item came to.                                    |
-| `finish`                | After a merge: appends the completion row, saves the report, writes to the tracker and returns to the trunk.         |
-| `follow-up`             | Parent of `follow-up open` and `follow-up close`, which write to a file-backed follow-up list.                       |
-| `follow-up close`       | Closes one follow-up by number.                                                                                      |
-| `follow-up open`        | Files a follow-up against an owner item.                                                                             |
-| `follow-ups`            | Lists the open follow-ups: what the project knows is unresolved.                                                     |
-| `help`                  | Prints help for any command.                                                                                         |
-| `init`                  | Writes a starting `.drover.toml`; `init --user` writes the per-user config instead.                                  |
-| `init supervise`        | Walks the supervise actions by category and sets each one's policy, up to its ceiling.                               |
-| `intake`                | Turns a tracker issue into a scaffolded item; `intake --list` lists issues it could take in and has not.             |
-| `invariant`             | Appends a property every later pass must keep to the item's `## Invariants` section.                                 |
-| `link`                  | Adds an issue number to the item's `closes` key, so `finish` answers whoever filed it.                               |
-| `live`                  | Runs an item's live check against its branch head and records the result.                                            |
-| `mark-merged`           | Appends the completion row alone, for a merge recorded by hand.                                                      |
-| `new`                   | Writes a scaffolded item with no tracker issue behind it.                                                            |
-| `notify`                | Sends a test event, or a sample of one `--event`, to each `[notify]` destination and prints each answer.             |
-| `open-pr`               | Runs the merge gate and opens the pull request for a branch the review passed.                                       |
-| `projects`              | Lists every project drover has been pointed at on this machine.                                                      |
-| `report`                | Prints the run's self-report beside a requirements checklist; `--save` writes it under `[paths] reports`.            |
-| `request-changes`       | Writes review findings into the item body so the next run reads them.                                                |
-| `resolve`               | Records the disposition of one issue the item's `closes` key names.                                                  |
-| `review`                | Assembles the reviewer's prompt and, given a runner, launches a review session.                                      |
-| `run`                   | Switches to the item's branch and hands its prompt to a runner; writes ledger stage `implement`.                     |
-| `schema`                | Prints the JSON Schema for `.drover.toml`, or with `--frontmatter` the project's body contract.                      |
-| `shelve`                | Moves a body to the shelf without recording it merged.                                                               |
-| `show`                  | Prints everything drover knows about one item.                                                                       |
-| `signoff`               | Records that the operator met one `[operator]` requirement.                                                          |
-| `certify`               | Records the operator's DCO sign-off for the head of an item's pull request, under `[git] signoff`.                   |
-| `skills`                | Reports which guides the backlog references and which are vendored.                                                  |
-| `split`                 | Scaffolds a new item for work the contract never named and adds it to this item's deps.                              |
-| `status`                | Prints every item, its state and its audit level.                                                                    |
-| `supervise`             | Launches a supervising session that handles what `[supervise]` allows.                                               |
-| `t3`                    | The bridge to a T3 Code server, through the subcommands in the following rows.                                       |
-| `t3 discover`           | Prints the T3 Code server's name, version and tool catalog.                                                          |
-| `t3 login`              | Signs drover in to the T3 Code server and writes `[t3] token_file`; `--check` only reports whether it can.           |
-| `t3 run`                | The runner bridge: launches one T3 Code thread with the prompt, follows it to the end and prints a log drover reads. |
-| `t3 thread`             | Launches a thread (`--new`), opens one for a `needs_operator` (`--from-event`), or interrupts one (`--stop`).        |
-| `touch`                 | Records a hand edit to an accepted item's prose as the operator's.                                                   |
-| `unaccept`              | Restores the stop marker, returning an item to a scaffold.                                                           |
-| `unaudited`             | Lists merged items nobody audited, worst blast radius first.                                                         |
-| `unmark-merged`         | Appends a tombstone withdrawing a completion.                                                                        |
-| `unshelve`              | Brings a shelved body back into the backlog.                                                                         |
-| `usage`                 | Records session token usage in the ledger, from run logs (`--backfill`) or transcripts (`--sync`).                   |
-| `version`               | Prints the version, commit and build date.                                                                           |
-| `watch`                 | Blocks until a drive emits one of the named events, then prints it.                                                  |
+| Term                    | Meaning                                                                                                                   |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `accept`                | Deletes the stop marker from a scaffold, making it runnable.                                                              |
+| `agents`                | Prints the agent instructions generated from this project's config; `--write` writes them into a file.                    |
+| `attach`                | Prints a drive's events from the start and follows them until the drive exits.                                            |
+| `amend`                 | Replaces an accepted, unmerged item's numbered requirements and keeps the old list.                                       |
+| `fold`                  | Moves one accepted item's numbered requirements onto another's list and shelves it.                                       |
+| `audit`                 | Appends an audit row: the audit level, who wrote the code (`--code-by`) and who looked (`--reviewer`).                    |
+| `check`                 | Validates the config, the backlog, the ledger and the paths between them; exits 2 on findings.                            |
+| `close-changes`         | Replaces the sent-back section of an item with a closed note, writing no request-changes row.                             |
+| `completion`            | Prints a shell completion script; hidden from the listing.                                                                |
+| `completion bash`       | The completion script for bash.                                                                                           |
+| `completion fish`       | The completion script for fish.                                                                                           |
+| `completion powershell` | The completion script for PowerShell.                                                                                     |
+| `completion zsh`        | The completion script for zsh.                                                                                            |
+| `config`                | Prints the `.drover.toml` this binary would write for the project today.                                                  |
+| `draft`                 | Assembles the prompt for writing a scaffold's numbered requirements.                                                      |
+| `drive`                 | Walks the ready queue unattended: implement, review, update branch, merge gate and merge.                                 |
+| `drives`                | Lists every drive this project has run, newest first, and what each item came to.                                         |
+| `finish`                | After a merge: appends the completion row, saves the report, writes to the tracker and returns to the trunk.              |
+| `follow-up`             | Parent of `follow-up open` and `follow-up close`, which write to a file-backed follow-up list.                            |
+| `follow-up close`       | Closes one follow-up by number.                                                                                           |
+| `follow-up open`        | Files a follow-up against an owner item.                                                                                  |
+| `follow-ups`            | Lists the open follow-ups: what the project knows is unresolved.                                                          |
+| `help`                  | Prints help for any command.                                                                                              |
+| `init`                  | Writes a starting `.drover.toml`; `init --user` writes the per-user config instead.                                       |
+| `init supervise`        | Walks the supervise actions by category and sets each one's policy, up to its ceiling.                                    |
+| `intake`                | Turns a tracker issue into a scaffolded item; `intake --list` lists issues it could take in and has not.                  |
+| `invariant`             | Appends a property every later pass must keep to the item's `## Invariants` section; `--remove` (operator) takes one out. |
+| `link`                  | Adds an issue number to the item's `closes` key, so `finish` answers whoever filed it.                                    |
+| `live`                  | Runs an item's live check against its branch head and records the result.                                                 |
+| `mark-merged`           | Appends the completion row alone, for a merge recorded by hand.                                                           |
+| `new`                   | Writes a scaffolded item with no tracker issue behind it.                                                                 |
+| `notify`                | Sends a test event, or a sample of one `--event`, to each `[notify]` destination and prints each answer.                  |
+| `open-pr`               | Runs the merge gate and opens the pull request for a branch the review passed.                                            |
+| `projects`              | Lists every project drover has been pointed at on this machine.                                                           |
+| `report`                | Prints the run's self-report beside a requirements checklist; `--save` writes it under `[paths] reports`.                 |
+| `request-changes`       | Writes review findings into the item body so the next run reads them.                                                     |
+| `resolve`               | Records the disposition of one issue the item's `closes` key names.                                                       |
+| `review`                | Assembles the reviewer's prompt and, given a runner, launches a review session.                                           |
+| `run`                   | Switches to the item's branch and hands its prompt to a runner; writes ledger stage `implement`.                          |
+| `schema`                | Prints the JSON Schema for `.drover.toml`, or with `--frontmatter` the project's body contract.                           |
+| `shelve`                | Moves a body to the shelf without recording it merged.                                                                    |
+| `show`                  | Prints everything drover knows about one item.                                                                            |
+| `signoff`               | Records that the operator met one `[operator]` requirement.                                                               |
+| `certify`               | Records the operator's DCO sign-off for the head of an item's pull request, under `[git] signoff`.                        |
+| `skills`                | Reports which guides the backlog references and which are vendored.                                                       |
+| `split`                 | Scaffolds a new item for work the contract never named and adds it to this item's deps.                                   |
+| `status`                | Prints every item, its state and its audit level.                                                                         |
+| `supervise`             | Launches a supervising session that handles what `[supervise]` allows.                                                    |
+| `t3`                    | The bridge to a T3 Code server, through the subcommands in the following rows.                                            |
+| `t3 discover`           | Prints the T3 Code server's name, version and tool catalog.                                                               |
+| `t3 login`              | Signs drover in to the T3 Code server and writes `[t3] token_file`; `--check` only reports whether it can.                |
+| `t3 run`                | The runner bridge: launches one T3 Code thread with the prompt, follows it to the end and prints a log drover reads.      |
+| `t3 thread`             | Launches a thread (`--new`), opens one for a `needs_operator` (`--from-event`), or interrupts one (`--stop`).             |
+| `touch`                 | Records a hand edit to an accepted item's prose as the operator's.                                                        |
+| `unaccept`              | Restores the stop marker, returning an item to a scaffold.                                                                |
+| `unaudited`             | Lists merged items nobody audited, worst blast radius first.                                                              |
+| `unmark-merged`         | Appends a tombstone withdrawing a completion.                                                                             |
+| `unshelve`              | Brings a shelved body back into the backlog.                                                                              |
+| `usage`                 | Records session token usage in the ledger, from run logs (`--backfill`) or transcripts (`--sync`).                        |
+| `version`               | Prints the version, commit and build date.                                                                                |
+| `watch`                 | Blocks until a drive emits one of the named events, then prints it.                                                       |
 
 ## Flags
 
@@ -469,7 +469,7 @@ The `.drover.toml` sections, with the keys whose names carry drover vocabulary.
 | `[runners]`                  | Each agent CLI drover can launch, and its argv.                                                                                                                                                         |
 | `[prompts]`                  | The prompt templates: `implement`, `draft` and `review`.                                                                                                                                                |
 | `[review]`                   | Review settings: `max_review_rounds`.                                                                                                                                                                   |
-| `[review] max_review_rounds` | How many times a review may send work back.                                                                                                                                                             |
+| `[review] max_review_rounds` | How many times a review may send work back since the last `amend`.                                                                                                                                      |
 | `[intake]`                   | The `stop_marker` line that keeps a scaffold unrunnable.                                                                                                                                                |
 | `[agents]`                   | The generated instructions: `principles` and `addendum`.                                                                                                                                                |
 | `[git]`                      | Whether drover drives git, `merge_check`, `merge_method`, `signoff` and `trailers`.                                                                                                                     |
