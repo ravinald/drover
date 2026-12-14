@@ -220,6 +220,13 @@ The file is the new numbered list and nothing else.
 It refuses a scaffold (write its list by hand and `accept` it), a merged item, and a list that prose splits in two.
 It is the operator's: it refuses inside any session drover launched, supervisor included, because `move_requirement` sits at `operator` with no higher ceiling.
 
+An amend changes what the next review measures, so it sets the item's review history against the new list:
+
+- A review pass recorded before it no longer stands. `drive`, `open-pr` and `finish` read the pass as stale, so a driven item goes back to its implementing session rather than to the merge, and the brief that session receives names the amendment and where the replaced list is kept.
+  `invariant`, `split` and `touch` stale a pass the same way; `close-changes` and `link` do not, because neither changes what the body requires.
+- [`[review] max_review_rounds`](configuration.md#review) counts the rounds since the last amend.
+  `show` keeps the item's whole history in `rounds` and adds the count since the amend beside it.
+
 When two accepted items turn out to be one change, `drover fold <from> --into <to>` makes them one: it appends the numbered requirements of `<from>` to the list of `<to>`, renumbered after its last, through the same write and ledger rows `amend --moved` records, then shelves `<from>`.
 It prints each moved line naming either id or a requirement number, because the renumbering moved what those references point at; rewrite them and record the edit with `drover touch`.
 It refuses, writing nothing, when either item is a scaffold or merged, when `<to>` depends on `<from>`, when another item depends on `<from>`, and when the combined list would pass [`[backlog] fold_max`](configuration.md#backlog).

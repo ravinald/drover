@@ -4849,7 +4849,7 @@ func (s *session) dispatchCatchUp(d *DriveItem, park func(cause, why string) Dri
 	case p != polAuto:
 		return hold(p, conflict+"; the merge was aborted, and [supervise] "+key+" is "+string(p)+
 			", so no session was started to resolve it")
-	case limit > 0 && s.ledger.Counts(d.ID).ChangesRequested >= limit:
+	case limit > 0 && s.ledger.Counts(d.ID).Rounds >= limit:
 		return hold(polOperator, fmt.Sprintf("%s; the merge was aborted, because %s has used all %d of "+
 			"[review] max_review_rounds and its findings wait on the operator, not on another session", conflict, d.ID, limit))
 	case s.slot != nil && !s.slot.sched.spendConflict(d.ID):

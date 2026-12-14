@@ -169,6 +169,9 @@ type Show struct {
 	Rounds          int  `json:"rounds"`
 	MaxReviewRounds int  `json:"max_review_rounds,omitempty"`
 	Capped          bool `json:"at_limit,omitempty"`
+	// SinceAmend is the rounds since the last amend, the count the limit
+	// compares, present only when an amend made it differ from Rounds.
+	SinceAmend *int `json:"rounds_since_amend,omitempty"`
 	// VerifySendBacks, ConflictSendBacks and NumberedSendBacks are the times
 	// drive sent the branch back on its own evidence, by source. None is a
 	// round under max_review_rounds, which is why they are not in Rounds.
@@ -410,7 +413,10 @@ the same text as body.`,
 		c := s.ledger.Counts(id)
 		sh.Runs, sh.Reviews, sh.Rounds = c.Of(ledger.StageImplement), c.Of(ledger.StageReview), c.ChangesRequested
 		sh.MaxReviewRounds = s.cfg.Review.MaxReviewRounds
-		sh.Capped = sh.MaxReviewRounds > 0 && sh.Rounds >= sh.MaxReviewRounds
+		sh.Capped = sh.MaxReviewRounds > 0 && c.Rounds >= sh.MaxReviewRounds
+		if c.Rounds != c.ChangesRequested {
+			sh.SinceAmend = &c.Rounds
+		}
 		sh.VerifySendBacks, sh.ConflictSendBacks, sh.NumberedSendBacks = c.VerifySendBacks, c.ConflictSendBacks, c.NumberedSendBacks
 		sh.Pass, _, sh.PassStale, _ = s.ledger.Pass(id)
 		sh.Live = s.liveReport(it)
@@ -603,7 +609,11 @@ func (sh Show) print(cfg *config.Config) {
 		if sh.Capped {
 			capped = "  (at-limit — the next request-changes refuses)"
 		}
-		fmt.Printf("    sent back      %d%s%s\n", sh.Rounds, limit, capped)
+		if sh.SinceAmend != nil {
+			fmt.Printf("    sent back      %d (%d%s since the last amend)%s\n", sh.Rounds, *sh.SinceAmend, limit, capped)
+		} else {
+			fmt.Printf("    sent back      %d%s%s\n", sh.Rounds, limit, capped)
+		}
 	}
 	if by := driveSendBacks(sh); by != "" {
 		fmt.Printf("    drive sent back %s  (not review rounds)\n", by)

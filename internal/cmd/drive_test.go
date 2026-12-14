@@ -4659,6 +4659,41 @@ func ledgerLen(t *testing.T) int {
 	return len(l.Rows)
 }
 
+// A pass is of the contract the review read. An amend after it leaves a branch
+// written against the old requirements, so the item goes back to its
+// implementing session; resuming at the merge would merge the old contract.
+func TestAnAmendAfterAPassSendsTheItemToImplement(t *testing.T) {
+	ghLog := mergeProject(t)
+	dir, _ := forge(t, ghLog)
+	parkedAtLimit(t, dir, "")
+	appendRows := func(rows ...ledger.Row) {
+		for _, r := range rows {
+			if err := ledger.Append(filepath.Join(dir, "ledger.jsonl"), r); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	appendRows(ledger.Row{ID: "1", Pass: passPassed, Date: "2026-10-30"})
+	if out := dryRun(t, "1"); !strings.Contains(out, "resumes at the merge path from the drive's review pass of 2026-10-30") {
+		t.Fatalf("the control: a standing pass does not resume at the merge:\n%s", out)
+	}
+	appendRows(
+		ledger.BodyRow("1", "sha256:amended", ledger.Author{Cmd: ledger.CmdAmend, Actor: "operator"}),
+		ledger.Row{ID: "1", Amend: &ledger.Amendment{From: 1, To: 2}, Date: "2026-10-31"},
+	)
+	if out := dryRun(t, "1"); strings.Contains(out, "resumes at the merge path") {
+		t.Errorf("an amended item resumes at the merge path from a pass of its old contract:\n%s", out)
+	}
+	brief := capture(t, func() {
+		if err := execute(t, "run", "1", "--dry-run"); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if !strings.Contains(brief, "1's requirements were amended on 2026-10-31, after the last run on this\nbranch: 1 became 2") {
+		t.Errorf("the implement brief does not say the contract changed since the branch was written:\n%s", brief)
+	}
+}
+
 // A parked item whose later review passed resumes where a passing review
 // sends an item: the catch-up, the gate, the pull request, the merge and the
 // finish, with no session launched. One whose later review sent work back

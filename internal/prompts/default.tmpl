@@ -131,6 +131,14 @@ section is current, so what it says is that no earlier round is owed anything.
 Nothing in it is a gap, and re-verifying what it discharged spends this run's
 turn on finished work.
 {{- end }}
+{{- with .Amended }}
+
+{{ $.ID }}'s requirements were amended on {{ .Date }}, after the last run on this
+branch: {{ .From }} became {{ .To }}{{ if .Kept }}, and the list it replaced is kept at {{ .Kept }}{{ end }}.
+The branch was written against that earlier list, and an earlier review passing
+it says nothing about the list as it stands. Compare the two, then implement
+what the amendment added or changed; what it left alone the branch already carries.
+{{- end }}
 {{- if .Earlier }}
 
 Rounds before this one, as headlines. Each of these was corrected and its
