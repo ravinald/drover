@@ -1174,9 +1174,10 @@ const CmdInvariant = "invariant"
 // them: a review passed the contract it read, and a pass followed by one of
 // these is a pass of a contract the body no longer states.
 const (
-	CmdAmend = "amend"
-	CmdSplit = "split"
-	CmdTouch = "touch"
+	CmdAmend           = "amend"
+	CmdSplit           = "split"
+	CmdTouch           = "touch"
+	CmdInvariantRemove = "invariant-remove"
 )
 
 // rewroteContract reports a row that changed the item's requirements or
@@ -1191,7 +1192,7 @@ func rewroteContract(r Row) bool {
 		return false
 	}
 	switch r.Cmd {
-	case CmdAmend, CmdInvariant, CmdSplit, CmdTouch:
+	case CmdAmend, CmdInvariant, CmdInvariantRemove, CmdSplit, CmdTouch:
 		return true
 	}
 	return false
