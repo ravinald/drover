@@ -228,9 +228,10 @@ Then do the part no tool can:
    contract, or tags it `[operator]` and signs it off.
 
    **A property the code must keep goes in with `drover invariant <id> -f <file>`
-   instead**, which appends and is never replaced. A finding names the case that
-   broke; an invariant names what may not break again, and every later pass reads
-   it. Five rounds of fixes each aimed at the reported case is what happens when
+   instead**, which appends and only the operator removes. A finding names the case
+   that broke; an invariant names what may not break again, and every later pass
+   reads it. It states a property of the product and cites the requirement it
+   protects, never one about the report, the test map or the review. Five rounds of fixes each aimed at the reported case is what happens when
    only the first channel exists.
 
    **A block this branch closed gets cleared with `drover close-changes <id>`**, which

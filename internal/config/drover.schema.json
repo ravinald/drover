@@ -293,7 +293,7 @@
           "type": "integer",
           "minimum": 0,
           "default": 4,
-          "description": "How many times a review may send one item back before request-changes refuses. An absent key means 4, and 0 means no cap. Set it higher only where an item went round the loop more than four times and finished correctly; the operator escapes one refusal with request-changes --over-limit, which a launched session cannot reach."
+          "description": "How many times a review may send one item back since its last amend before request-changes refuses. An absent key means 4, and 0 means no cap. Set it higher only where an item went round the loop more than four times and finished correctly; the operator escapes one refusal with request-changes --over-limit, which a launched session cannot reach."
         }
       }
     },

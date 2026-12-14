@@ -98,9 +98,10 @@ Every command carries an actor alongside its safety class, and the two answer di
 Safety is how far the effect reaches: `init` writes a file, `finish` writes a ledger row, `intake` writes to a tracker.
 Actor is narrower (may an agent run this unsupervised?), and only one of those three is a no.
 
-Twelve are the operator's: `accept`, `unaccept`, `amend`, `touch`, `signoff`, `intake`, `finish`, `mark-merged`, `unmark-merged`, `open-pr`, `drive` and `supervise`.
+Fifteen are the operator's: `accept`, `unaccept`, `amend`, `fold`, `touch`, `signoff`, `certify`, `intake`, `live`, `finish`, `mark-merged`, `unmark-merged`, `open-pr`, `drive` and `supervise`.
+Two flags are the operator's on commands a session otherwise runs: `request-changes --over-limit` and `invariant --remove`.
 Each certifies work somebody else has to trust, reaches something other people read, or launches sessions, and a session certifying its own output is the failure the whole audit ladder exists to prevent.
-drover exports `DROVER_ACTOR=agent` into every session it launches and those twelve refuse there, exit 3.
+drover exports `DROVER_ACTOR=agent` into every session it launches and those fifteen refuse there, exit 3.
 The variable reaches only a process drover execs, so the launch also writes the same values into `.drover/session` in the tree the session works in, and a command that finds `DROVER_ACTOR` unset reads the nearest marker above its working directory instead: a session some other program opened in a drive's worktree is sealed as if drover had launched it.
 The marker goes when the session exits, and `drover check` reports one left behind as `SESSION MARKER`.
 Separately, a launched session cannot launch another, checked before the branch switch and the `stage` row so the refusal leaves nothing behind.
@@ -412,7 +413,7 @@ A branch that never held a commit sits at or behind the trunk, so `git branch --
 It is keyed by branch rather than by id alone, because the branch is what a merge check is asked about.
 Without one, an ancestry "merged" is read as a branch that never started, and `drover finish` refuses it without `--force`.
 
-The ninth is a digest of an item file's bytes, frontmatter included, with spaces, tabs, carriage returns and newlines at the end of the file left out (a digest of the exact bytes also matches), appended by every command that writes an item body: `request-changes`, `close-changes`, `invariant`, `link`, `resolve --link`, `split`, `accept`/`unaccept` and `amend`, and by `touch`, which records a hand edit as the operator's and carries its reason in `note`.
+The ninth is a digest of an item file's bytes, frontmatter included, with spaces, tabs, carriage returns and newlines at the end of the file left out (a digest of the exact bytes also matches), appended by every command that writes an item body: `request-changes`, `close-changes`, `invariant` (and `invariant --remove`), `link`, `resolve --link`, `split`, `accept`/`unaccept` and `amend`, and by `touch`, which records a hand edit as the operator's and carries its reason in `note`.
 A review stage row carries the same `body` field, taken as the session launches.
 The latest of them is the body as drover last left it, so a review whose item does not match it changed the body by some other path, and `drive` parks that pass `body_edited` (see [`drive --json`](automation.md#drive---json)).
 It is a row of its own rather than a field on each command's row because `link` and `invariant` write no other row to carry it.
@@ -455,6 +456,11 @@ No other reader counts these rows, so a stage, pass or run count is the same wit
 An `amend` row records one `drover amend`: `amend` carries the requirement count before (`from`) and after (`to`), the other item when a requirement moved between two (`moved`) and the kept copy of the replaced list (`kept`), with the reason in `note`.
 A present `amend` is what makes it this type, and it always follows the body row carrying the amended digest.
 `request-changes` reads it to tell evidence describing an amended contract from evidence describing one the body does not hold.
+An amend row also ends a recorded review pass, and `[review] max_review_rounds` counts the rounds after the latest one.
+
+A `certify` row records one `drover certify`: `head` is the commit certified, `name` and `email` the git identity that certifies it, and `dco` the Developer Certificate of Origin version.
+The latest row for an item wins, and none withdraws one: a push past the certified head needs a row of its own.
+Under `[git] signoff` it is what the merge waits on and what the squash commit's `Signed-off-by` is written from.
 
 The first four resolve **last-row-wins**.
 A withdrawal is an append (`"merged":false`), never a rewrite, which keeps the file append-only for every reader and stops a withdrawal from destroying that item's audit history as a side effect.

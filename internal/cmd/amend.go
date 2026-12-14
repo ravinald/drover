@@ -48,6 +48,11 @@ Moving a requirement from one item to another is amend on both, each naming
 the other with --moved, so the kept file and the row of each say where the
 requirement went.
 
+An amend ends any review pass recorded before it: drive, open-pr and finish
+read the item as unreviewed, so the next drive implements the new contract
+rather than merging the old one, and that run's brief names what changed.
+[review] max_review_rounds counts the rounds after the latest amend.
+
 Only an accepted item that has not merged can be amended. A scaffold's
 requirements are written by hand, which is the documented workflow, and a
 merged item's contract is what its audit was measured against.`,
