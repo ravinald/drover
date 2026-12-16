@@ -8,15 +8,17 @@ By participating here you agree to the [Code of Conduct](CODE_OF_CONDUCT.md).
 make build && make check
 ```
 
-`make check` is `lint test vuln`: `golangci-lint run`, `go test ./...`, `govulncheck ./...`.
+`make check` is `lint test vuln example`: `golangci-lint run`, `go test ./...`, `govulncheck ./...`, then `drover check` on `examples/`.
 Build comes first and separately, because a lint failure on a tree that will not compile buries the compiler error under a hundred lines that all have the same cause.
 
 That string is not this document's invention.
 It is the `[gates] default` line in `.drover.toml`, which is where drover reads it from, so it is the same command the tool prints to whoever picks the work up.
 Run it before you open a pull request.
 
-Go 1.26.
-`golangci-lint` and `govulncheck` are the only other tools the gate needs; `gh` is optional and only the register commands refuse without it.
+Any Go from 1.26 on: the `Makefile` exports `GOTOOLCHAIN` from `go.mod`'s `toolchain` line, so every target downloads and runs the release CI runs, whatever Go you have installed.
+`golangci-lint` and `govulncheck` need no install either: `make` runs each at the version it pins with `go run`.
+A bare `go test` outside `make` still uses your own Go.
+`gh` is optional and only the register commands refuse without it.
 
 ## Tests
 

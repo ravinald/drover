@@ -8,6 +8,19 @@ LDFLAGS := -s -w \
 	-X $(PKG)/internal/cmd.commit=$(COMMIT) \
 	-X $(PKG)/internal/cmd.date=$(DATE)
 
+# go.mod's toolchain line only ever upgrades: a host whose own Go is newer runs
+# that instead, and a linter built for the pinned release cannot read the newer
+# release's export data. Exported so every target runs the release CI runs; a
+# deliberate override still works as `make GOTOOLCHAIN=...`.
+export GOTOOLCHAIN := $(shell awk '/^toolchain /{print $$2}' go.mod)
+
+# The gate's tools, pinned here and nowhere else: CI and release run them
+# through these targets, so a local run and a CI run cannot disagree about which
+# linter judged the tree. `go run pkg@version` verifies each against the
+# checksum database and caches the build.
+GOLANGCI_LINT := github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2
+GOVULNCHECK   := golang.org/x/vuln/cmd/govulncheck@v1.7.0
+
 # The release matrix, and the same list CI cross-compiles on every pull request,
 # so a target that stopped building never reaches a tag.
 TARGETS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64
@@ -59,10 +72,10 @@ test:
 	go test -count=1 -run TestSupportedVersionsTableNamesTheCurrentMinor $(TIMEOUT_FLAG) ./internal/cmd/
 
 lint:
-	golangci-lint run
+	go run $(GOLANGCI_LINT) run
 
 vuln:
-	govulncheck ./...
+	go run $(GOVULNCHECK) ./...
 
 # The example project ships, so its own check belongs to the gate rather than to
 # a CI step beside it: kept out of the gate, a finding that fires only there is
