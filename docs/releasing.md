@@ -34,13 +34,12 @@ Each step failing stops the job, so the ordering is the guarantee:
 
 1. Checkout at `fetch-depth: 0`.
    The Makefile reads `VERSION` from `git describe --tags`, which finds no tag in the default shallow clone and would stamp every artifact `dev`.
-2. Install `golangci-lint` and `govulncheck` at the versions `ci.yml` pins.
-3. `make build && make check`: build, then lint, test and `govulncheck`.
+2. `make build && make check`: build, then lint, test and `govulncheck`, each at the version the `Makefile` pins, under the Go release `go.mod`'s `toolchain` line names.
    This runs before `dist` exists, so a tag that fails `make check` publishes nothing.
-4. `make dist`.
-5. Run the `linux/amd64` artifact and require its `drover version` to name the tag, a hex commit and an ISO date.
+3. `make dist`.
+4. Run the `linux/amd64` artifact and require its `drover version` to name the tag, a hex commit and an ISO date.
    An artifact whose `-ldflags` went nowhere fails here rather than shipping.
-6. `gh release create` with every file in `dist/`.
+5. `gh release create` with every file in `dist/`.
 
 The workflow's `permissions:` block grants `contents: write` and nothing else, which is what creating a release and uploading its assets needs.
 Every action is pinned by commit SHA with the version in a trailing comment; publishing runs through the runner's own `gh`, so the pinned surface is `checkout` and `setup-go`.
