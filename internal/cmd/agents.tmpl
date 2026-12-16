@@ -411,6 +411,15 @@ merge after one.
 - **Name files and lines.** An item that says "improve the handler" produces a
   run that improves something; one that cites `path/to/file.go:120-145` produces
   a run that can be checked.
+- **A docs requirement cites the code it describes.** Where the code does not
+  do it yet, the behavior is a requirement of its own with its cases listed, or
+  the text says what the code does today. A review holds docs true by code, so
+  a sentence promising unbuilt behavior becomes a feature built one finding at
+  a time.
+- **List the cases of an "every X" requirement.** "Every client type", "each
+  storage backend", "any archive name": name the cases it covers and what is
+  out of scope. A reviewer checks a list; without one, each case it thinks of
+  next is another round.
 - **Cite files, not directories.** Under `drive --jobs` a directory in
   backticks holds the item apart from every item citing anything below it, and
   the dispatcher cannot tell a directory named for context from one the item

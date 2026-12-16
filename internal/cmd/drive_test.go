@@ -199,10 +199,15 @@ func TestACappedReviewDoesNotLookLikeAPass(t *testing.T) {
 	if got := passResult(clean); got != passPassed {
 		t.Errorf("a review at the cap that sent nothing back read as %q, want %q", got, passPassed)
 	}
-	// Same rows, no cap declared: then it genuinely is a pass.
+	// No cap declared, and a request still refused: a requirement sent back
+	// twice running is refused whatever the cap, so the refusal row decides.
 	capped.cap = 0
+	if got := passResult(capped); got != passNeedsDecision {
+		t.Errorf("with no cap a refused request read as %q, want %q", got, passNeedsDecision)
+	}
+	capped.refused = false
 	if got := passResult(capped); got != passPassed {
-		t.Errorf("with no cap the same rows read as %q, want %q", got, passPassed)
+		t.Errorf("with no cap and nothing refused the same rows read as %q, want %q", got, passPassed)
 	}
 }
 
@@ -8898,5 +8903,31 @@ func TestDriveStageRowsNameTheBranch(t *testing.T) {
 	}
 	if got := l.Branch("1"); got != "first" {
 		t.Errorf("Ledger.Branch(1) = %q, want first", got)
+	}
+}
+
+// A repeat refusal parks needs_decision saying which requirement came back
+// and that the decision is its scope, not the cap's budget.
+func TestARepeatRefusalParksForTheOperator(t *testing.T) {
+	p := pass{
+		before: bodyCounts(1, 2),
+		after:  bodyCounts(2, 2),
+		logged: true, res: ok, refused: true, body: launchBody,
+	}
+	p.after.RefusedWhy = ledger.RefusedRepeat
+	p.after.RefusedReqs = []int{6}
+	p.after.RefusedFindings = "reports/B1-x.refused-1.md"
+	if got := passResult(p); got != passNeedsDecision {
+		t.Fatalf("passResult = %q, want %q", got, passNeedsDecision)
+	}
+	if d := decisionDetail(p).Detail; !strings.Contains(d, "sent back by two reviews running") || !strings.Contains(d, "R6") ||
+		strings.Contains(d, "max_review_rounds") {
+		t.Errorf("detail %q", d)
+	}
+	next := passDecision("B1", p)
+	for _, want := range []string{"scope of R6", "drover amend B1", "drover invariant B1", "--over-limit", "reports/B1-x.refused-1.md"} {
+		if !strings.Contains(next, want) {
+			t.Errorf("next step lacks %q: %s", want, next)
+		}
 	}
 }

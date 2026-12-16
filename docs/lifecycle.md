@@ -513,8 +513,11 @@ Write the property, not the defect.
 "Replacing an object preserves whatever mode an operator set on it" belongs here; "the fix dropped the mode to 0644" is the finding that taught it and belongs in the findings section.
 Both prompts render this section above the findings, so every later pass reads what must hold before it reads what broke.
 
-drover holds a review to that.
-When a review sends back a requirement the previous review's request also named, `request-changes` refuses, exit 3, until `drover invariant` has written something since; the refusal writes nothing and records no row.
+A requirement that comes back a second review running goes to you, not the branch.
+When a review sends back a requirement the previous review's request also named, `request-changes` refuses, exit 3, leaves the body untouched, keeps the findings in a `refused-N` file and records a `refused` row, and `drive` parks the item `needs_decision`.
+One requirement coming back with a new case each round is one whose scope nobody decided, and a further round decides it by accident.
+You decide it: `drover amend` to bound or change the requirement, `drover invariant` to write the property the next round holds the branch to, or `drover request-changes <id> -f <file> --over-limit` to send the findings back as they stand.
+An invariant you write or an amend lifts the refusal for the next round; an invariant a launched session writes does not, because a reviewer about to send a requirement back writes one that restates it.
 A number given to `--still-open` or `--operator` is exempt, since repeating it is the point of both flags.
 
 An invariant is a property of the product and names the requirement it protects.

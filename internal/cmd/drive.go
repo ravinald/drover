@@ -182,11 +182,13 @@ func rowResult(p pass) string {
 	// would be capped whatever the reviewer did, so drive could never merge it and
 	// open-pr would refuse it. A refusal row is written when the cap actually
 	// turns a request-changes away, which is the evidence the count would stand
-	// in for. The findings it turned away are the unmerged item's own, so they
-	// go to the operator to decide rather than to anybody's backlog. Ahead of
-	// the no-record row, because the refusal row and its findings file are a
-	// record whether or not the review also wrote an audit.
-	case p.cap > 0 && p.refused:
+	// in for. The same row is written when a review sends back a requirement
+	// the previous request also named. The findings it turned away are the
+	// unmerged item's own, so they go to the operator to decide rather than to
+	// anybody's backlog. Ahead of the no-record row, because the refusal row and
+	// its findings file are a record whether or not the review also wrote an
+	// audit.
+	case p.refused:
 		return passNeedsDecision
 	case audits == 0 && changes == 0:
 		return passSilent
@@ -3126,6 +3128,9 @@ func requirementList(nums []int) string {
 // cap's options for a request the cap refused, decisionNext's for requirements
 // the review handed over.
 func passDecision(id string, p pass) string {
+	if p.refused && p.after.RefusedWhy == ledger.RefusedRepeat {
+		return repeatDecisionNext(id, p.after.RefusedReqs, p.after.RefusedFindings)
+	}
 	if p.refused {
 		return capDecisionNext(id, p.after.RefusedFindings)
 	}
@@ -3140,6 +3145,17 @@ func capDecisionNext(id, findings string) string {
 	return "read " + keptFindings(findings) + " and decide: drover amend " + id + " -f <file> --reason \"<why>\" to change the contract, " +
 		"drover signoff " + id + " <n> \"<what was checked>\" for an [operator] requirement a person met, drover shelve " + id +
 		", or drover request-changes " + id + " -f " + findingsArg(findings) + " --over-limit to send them back anyway; then drover drive " + id
+}
+
+// repeatDecisionNext is what resolves a needs_decision park caused by a
+// requirement sent back twice running: the operator decides its scope, by
+// changing it, by writing the property the next round holds the branch to, or
+// by sending the findings back as they stand.
+func repeatDecisionNext(id string, reqs []int, findings string) string {
+	return "read " + keptFindings(findings) + " and decide the scope of " + requirementList(reqs) + ": drover amend " + id +
+		" -f <file> --reason \"<why>\" to bound or change it, drover invariant " + id +
+		" -f <file> for the property the next round holds the branch to, or drover request-changes " + id + " -f " +
+		findingsArg(findings) + " --over-limit to send them back as they stand; then drover drive " + id
 }
 
 // keptFindings names where a refused request's findings are, for a sentence.

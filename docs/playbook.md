@@ -304,9 +304,9 @@ Five things, and they are the floor rather than the answer:
   Anything else is a note for the audit, and a round spent on it is one the loop never gets back.
 - **`drover request-changes` refuses past `[review] max_review_rounds`**, four unless you set another number.
   A loop past four rounds has mostly been one requirement coming back, and each round is a full implementing session; `0` turns the cap off.
-- **`drover request-changes` refuses a requirement sent back twice running with no invariant between.**
-  The second send-back on one number means the fixes are aimed at cases, so the review writes the property behind them with `drover invariant` first, and every later pass reads it.
-  Numbers given to `--still-open` or `--operator` are exempt.
+- **`drover request-changes` refuses a requirement sent back twice running, and the item parks for you.**
+  The second send-back on one number means the fixes are aimed at cases nobody bounded, so the scope is your decision: amend the requirement, write the property with `drover invariant`, or send the findings back with `--over-limit`.
+  An invariant a launched session writes does not lift the refusal. Numbers given to `--still-open` or `--operator` are exempt.
 
 ### How many rounds
 

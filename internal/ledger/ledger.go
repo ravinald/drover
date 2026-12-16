@@ -1171,15 +1171,20 @@ type Counts struct {
 	// its cap would otherwise hand the new requirements a budget the old ones
 	// used up. Only an operator can amend, so no review resets its own count.
 	Rounds int
-	// InvariantSince marks an invariant written after the last review
-	// send-back: a body row by the invariant command following it. A review
-	// sending the same requirement back twice in a row is circling a property
-	// nobody wrote down, and request-changes asks for that property first.
+	// InvariantSince marks the operator taking a position on the requirements
+	// after the last review send-back: an invariant the operator wrote, or an
+	// amend. A review sending the same requirement back twice in a row is
+	// circling a scope nobody decided. An invariant the reviewing session
+	// writes for itself does not count: it restates the requirement it is
+	// about to send back, so it licenses another round instead of bounding one.
 	InvariantSince bool
 	// The send-backs drive wrote on its own evidence, by ChangesSource.
 	VerifySendBacks   int
 	ConflictSendBacks int
 	NumberedSendBacks int
+	// RefusedWhy is the Refused value of the last refused request:
+	// RefusedCap or RefusedRepeat.
+	RefusedWhy string
 	// Refusals is how many requests for changes the cap turned away over the item's history.
 	// A reader deciding about one pass wants RefusedSince instead. RefusedReqs
 	// is the requirements the last refused request named.
@@ -1211,6 +1216,18 @@ func (c Counts) Launches() int {
 	}
 	return n
 }
+
+// The Refused values: the request for changes the review cap turned away, and
+// the one that sent back a requirement the previous request also named with no
+// decision by the operator in between.
+const (
+	RefusedCap    = "max_review_rounds"
+	RefusedRepeat = "repeated_requirement"
+)
+
+// ActorOperator is the Actor of a row a person wrote outside any session
+// drover launched.
+const ActorOperator = "operator"
 
 // CmdInvariant is the Cmd a body row carries when `drover invariant` wrote the
 // body. Counts reads it to tell an invariant from any other edit, since the
@@ -1285,15 +1302,16 @@ func (l *Ledger) Counts(id string) Counts {
 			c.LastChanges, last = r.Date, r.Changes
 			c.InvariantSince = false
 		}
-		if r.Body != "" && r.Cmd == CmdInvariant {
+		if r.Body != "" && r.Cmd == CmdInvariant && r.Actor == ActorOperator {
 			c.InvariantSince = true
 		}
 		if r.Amend != nil {
 			c.Rounds = 0
+			c.InvariantSince = true
 		}
 		if r.Refused != "" {
 			c.Refusals++
-			c.RefusedReqs, c.RefusedFindings = r.Reqs, r.Findings
+			c.RefusedReqs, c.RefusedFindings, c.RefusedWhy = r.Reqs, r.Findings, r.Refused
 		}
 		if r.Body != "" {
 			c.LastBody = r.Body
