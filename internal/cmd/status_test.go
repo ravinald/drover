@@ -311,11 +311,11 @@ func table(marked bool) string {
 	}
 	return "fixture status  (ledger: ledger.jsonl)\n" +
 		"\n" +
-		"[>]   1           First                    READY\n" +
-		"[>]   2           Second                   READY\n" +
+		"[>]   1             First                    READY\n" +
+		"[>]   2             Second                   READY\n" +
 		"\n" +
 		"-- intake --\n" +
-		"[>] " + mark + " B1    bug   Alone                    READY\n" +
+		"[>] " + mark + " B1      bug   Alone                    READY\n" +
 		"\n" +
 		"0 of 2 planned complete  ·  0 of 1 intake done\n"
 }

@@ -931,3 +931,46 @@ func TestAnAmendAfterTheDispositionsUnsettlesThem(t *testing.T) {
 		t.Error("another item's amend unsettled this one")
 	}
 }
+
+// A rename row moves every row of the old id to the new one, before it and
+// after it, and is kept apart: it describes an id, not an item.
+func TestRenameRowsFoldTheOldIDIntoTheNew(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "ledger.jsonl")
+	lines := `{"id":"B12","origin":{"cmd":"intake","actor":"operator","agent":"","session":"","found_in":"","issue":340,"split_from":""},"date":"2026-12-16"}
+{"id":"B12","renamed_to":"GH340","date":"2026-12-16"}
+{"id":"B12","level":"claimed","code_by":"agent","date":"2026-12-17"}
+{"id":"GH340","renamed_to":"GH600","date":"2026-12-18"}
+`
+	if err := os.WriteFile(path, []byte(lines), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	l, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(l.Rows) != 2 || len(l.Renames) != 2 {
+		t.Fatalf("rows %d renames %d, want 2 and 2", len(l.Rows), len(l.Renames))
+	}
+	for _, r := range l.Rows {
+		if r.ID != "GH600" {
+			t.Errorf("row under %q, want every one followed to GH600", r.ID)
+		}
+	}
+	if got, moved := l.Current("B12"); got != "GH600" || !moved {
+		t.Errorf("Current(B12) = %q, %v", got, moved)
+	}
+	if got, moved := l.Current("B5"); got != "B5" || moved {
+		t.Errorf("Current(B5) = %q, %v", got, moved)
+	}
+	if st := l.State("GH600"); st.Level != "claimed" {
+		t.Errorf("the audit written under the old id did not fold into the new: %+v", st)
+	}
+}
+
+// A cycle of renames, written by hand, ends rather than looping.
+func TestRenameCycleEnds(t *testing.T) {
+	l := &Ledger{Renames: []Row{{ID: "A1", RenamedTo: "B1"}, {ID: "B1", RenamedTo: "A1"}}}
+	if _, moved := l.Current("A1"); !moved {
+		t.Fatal("a renamed id reported unmoved")
+	}
+}

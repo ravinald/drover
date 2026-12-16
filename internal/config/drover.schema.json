@@ -484,6 +484,15 @@
           "type": "string",
           "default": "{{ .Title }}",
           "description": "Template for a pull request's title, over the same data as [run] branch. The default is the item's title alone; {{ .ID }}: {{ .Title }} puts the id back."
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["local", "hybrid", "synced"],
+          "description": "How work is numbered against the tracker. local: the backlog alone. hybrid: items name their issue and keep their own ids. synced: a new item opens its issue first and takes its number, GH<n> for #<n>, and drover keeps the issue's labels and open state in step without writing its body. Unset is local without a tracker and hybrid with one. Per-project only; synced refuses backlog.mirror = github and needs issue and kind declared in [frontmatter]."
+        },
+        "issue_guidance": {
+          "type": "string",
+          "description": "The file a session writing issue text reads first: the project's rules for what an issue says and how. Unset is CONTRIBUTING.md when the project has one."
         }
       }
     },

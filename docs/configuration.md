@@ -309,6 +309,8 @@ How an id is written, and why commands take `B1` while filenames carry `B01`, is
 | `remote`      | `"origin"`      | The git remote name or URL holding the counter under `allocator = "git"`. Ignored under `"local"`.                |
 
 Prefixes must be uppercase ASCII, since they become filename components.
+`GH` is reserved for items numbered by their issue under [`[github] mode = "synced"`](concepts.md#tracker-modes), and a namespace declaring it is refused at load.
+A synced item's number comes from the tracker, so `allocator` does not apply to it.
 Longer prefixes are matched first, so a two-character namespace is not split by the one-character scan.
 
 The **kind** is matched against tracker labels by `intake`, so it must be the label's exact text.
@@ -1146,7 +1148,7 @@ The identity is the one `git commit -s` would sign as at the project root: git's
 `certify` reads it with `user.useConfigOnly` set and refuses when none is configured, so a name and address git guessed from the host never reach a sign-off.
 `drover check` reports `NO SIGNER` for the same gap.
 
-The squash commit's body is drover's rather than the repository's squash setting: the subject of each non-merge commit on the branch as a `* ` list, then each [`trailers`](#git-trailers) line, then `Signed-off-by: <name> <email>` from the `certify` row.
+The squash commit's body is drover's rather than the repository's squash setting: the subject of each non-merge commit on the branch as a `*` list, then each [`trailers`](#git-trailers) line, then `Signed-off-by: <name> <email>` from the `certify` row.
 
 A certification covers the head it names and the trunk merges drive makes to bring that head level with the trunk.
 Any other commit after it, a `review:` commit included, leaves the head uncertified, and the merge refuses until you certify the new head.
@@ -1185,13 +1187,19 @@ A line naming a placeholder the ledger cannot fill is left out rather than writt
 `[git]` is whether there is a work tree at all; `[github]` is whether there is an issue tracker.
 A project can have either without the other.
 
-| Key               | Default        | Meaning                                                                                                                         |
-| ----------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `repo`            | inferred       | `owner/name`. Set it when the config does not live in the work tree.                                                            |
-| `follow_up_label` | `follow-up`    | **Membership.** An issue carrying it is a follow-up; the query asks for it server-side, so nothing else in the tracker is read. |
-| `severity_prefix` | `severity:`    | Label prefix carrying severity as a spelled-out word: `severity:critical`, `severity:high`, `severity:medium`, `severity:low`.  |
-| `page_limit`      | `300`          | Issues read in one call. Hitting it is reported, never silent.                                                                  |
-| `pr_title`        | `{{ .Title }}` | Template for a pull request's title, over the same data as `[run] branch`. Write `{{ .ID }}: {{ .Title }}` to put the id back.  |
+| Key               | Default           | Meaning                                                                                                                                                                            |
+| ----------------- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `repo`            | inferred          | `owner/name`. Set it when the config does not live in the work tree.                                                                                                               |
+| `follow_up_label` | `follow-up`       | **Membership.** An issue carrying it is a follow-up; the query asks for it server-side, so nothing else in the tracker is read.                                                    |
+| `severity_prefix` | `severity:`       | Label prefix carrying severity as a spelled-out word: `severity:critical`, `severity:high`, `severity:medium`, `severity:low`.                                                     |
+| `page_limit`      | `300`             | Issues read in one call. Hitting it is reported, never silent.                                                                                                                     |
+| `pr_title`        | `{{ .Title }}`    | Template for a pull request's title, over the same data as `[run] branch`. Write `{{ .ID }}: {{ .Title }}` to put the id back.                                                     |
+| `mode`            | derived           | `local`, `hybrid` or `synced`: how work is numbered against the tracker. Unset is `local` without a tracker and `hybrid` with one. See [Tracker modes](concepts.md#tracker-modes). |
+| `issue_guidance`  | `CONTRIBUTING.md` | The file a session writing issue text reads first, relative to the root. Unset names `CONTRIBUTING.md` when the project has one.                                                   |
+
+`mode` is per-project: the per-user file may not set it, because one value there would open public issues for every project on the machine.
+`synced` is refused at load beside `[backlog] mirror = "github"`, which would rewrite the public issue body with the item's requirements, beside a `[register] backend` that is not the tracker, and when `[frontmatter]` does not declare both `issue` and `kind`.
+`drover migrate` moves a project between modes and prints the line to paste here; it never writes this file.
 
 A follow-up's owners are links, not labels, so no key configures them.
 drover reads two places: the issue's GitHub sub-issue parent, when that parent is the `issue:` of a backlog item, and every `Owner: <id>` line in the issue body.

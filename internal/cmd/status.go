@@ -792,7 +792,7 @@ func (s *session) column(it backlog.Item) string {
 			return s.cfg.Status.ColumnPrefix + v
 		}
 	}
-	return s.cfg.IDs.Namespaces[it.ID.Prefix]
+	return s.kindOf(it)
 }
 
 // isScaffold reports whether an item still carries the intake stop marker.
@@ -989,7 +989,13 @@ func (s *session) printTable(w io.Writer, rows []Row, prErr error, now time.Time
 		prWidth = max(prWidth, r.PR.visible())
 	}
 	prWidth = min(prWidth, maxPR)
+	// The cell only carries severity when the project pointed it there. Tinting
+	// a wave or a phase by an axis it is not showing would be a lie in colour.
+	sevColumn := s.cfg.Status.Column != "" && s.cfg.Status.Column == s.cfg.Severity.Key
 	width := titleWidthBeside(noteWidth+1) - (colWidth - 5)
+	if !sevColumn {
+		width -= sevCellWidth
+	}
 	if prWidth > 0 {
 		width -= prWidth + 1
 	}
@@ -1021,9 +1027,6 @@ func (s *session) printTable(w io.Writer, rows []Row, prErr error, now time.Time
 	shown, hidden, offRank, old := 0, 0, 0, 0
 	var here Row
 	tint := colorTo(w)
-	// The cell only carries severity when the project pointed it there. Tinting
-	// a wave or a phase by an axis it is not showing would be a lie in colour.
-	sevColumn := s.cfg.Status.Column != "" && s.cfg.Status.Column == s.cfg.Severity.Key
 
 	for _, r := range rows {
 		if r.Current {
@@ -1042,7 +1045,7 @@ func (s *session) printTable(w io.Writer, rows []Row, prErr error, now time.Time
 			continue
 		}
 		if header && shown == 0 {
-			s.printHeader(w, tint, colWidth, prWidth, width, editorWidth, branched)
+			s.printHeader(w, tint, colWidth, prWidth, width, editorWidth, branched, !sevColumn)
 		}
 		glyphs[glyph(r.State)] = true
 		hereShown = hereShown || r.Current
@@ -1072,6 +1075,9 @@ func (s *session) printTable(w io.Writer, rows []Row, prErr error, now time.Time
 		}
 		if prWidth > 0 {
 			cell += " " + r.PR.cell(s, prWidth)
+		}
+		if !sevColumn {
+			cell = s.sevCell(r, tint) + cell
 		}
 		// The note is the last cell, so coloring it pads nothing after it.
 		note := r.note()
@@ -1196,12 +1202,15 @@ func keyed(w io.Writer) bool {
 // printHeader names the columns of both lines, aligned the way printTable
 // aligns the rows. The cell beside the id is [status] column's key when one is
 // set, since that is what it carries, and the namespace kind otherwise.
-func (s *session) printHeader(w io.Writer, tint bool, colWidth, prWidth, width, editorWidth int, branched bool) {
+func (s *session) printHeader(w io.Writer, tint bool, colWidth, prWidth, width, editorWidth int, branched, sevCell bool) {
 	label := "KIND"
 	if key := s.cfg.Status.Column; key != "" {
 		label = strings.ToUpper(key)
 	}
 	cell := fmt.Sprintf("%-*s", colWidth, trunc(label, colWidth))
+	if sevCell {
+		cell = "S " + cell
+	}
 	if prWidth > 0 {
 		cell += " " + fmt.Sprintf("%-*s", prWidth, "PR")
 	}
@@ -1215,6 +1224,25 @@ func (s *session) printHeader(w io.Writer, tint bool, colWidth, prWidth, width, 
 	}
 	fmt.Fprintln(w, sgr(fmt.Sprintf("%s%-*s  %-*s  %-*s %s", strings.Repeat(" ", secondIndent),
 		originWidth, "ORIGIN", timeWidth, "CREATED", timeWidth, "EDITED", editor), pal.Muted, tint))
+}
+
+// sevCellWidth is the severity letter and the space after it.
+const sevCellWidth = 2
+
+// sevCell is the row's severity letter, colored by rank, and a blank where the
+// item declares no rank drover recognizes. It sits in every row, whatever
+// [status] column shows, because a rank that only appears when the project
+// spends its one configurable column on it is a rank most projects never see.
+// The current row stays uncolored for the reason the column cell does.
+func (s *session) sevCell(r Row, tint bool) string {
+	letter := sev.Of(r.Severity).Letter()
+	if letter == "" {
+		return strings.Repeat(" ", sevCellWidth)
+	}
+	if !r.Current {
+		letter = sgr(letter, s.cfg.SevColour(r.Severity), tint)
+	}
+	return letter + " "
 }
 
 // glyphKey says what each marker printed means, in the order glyph lists them,

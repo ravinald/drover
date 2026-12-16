@@ -45,6 +45,18 @@ typo'd `deps` would read as no dependencies and render a blocked item READY.
   `[intake] closes = "issue"` makes intake write it into both.
 {{- end }}
 {{- end }}
+{{- if .Synced }}
+- This project is synced (`[github] mode = "synced"`): every new item is
+  numbered by its tracker issue, so `GH340` is issue #340 and may be named as
+  `#340` anywhere public. Never open an issue for work with `gh issue create`.
+  Write the issue's public text to a file, following the repository's
+  `.github/ISSUE_TEMPLATE` form for the kind{{ if .IssueGuidance }} and
+  `{{ .IssueGuidance }}`{{ end }}, then run
+  `drover new <kind> "<title>" --issue-body <file>` (or `split --issue-body`):
+  drover checks the form's required fields, applies the labels and writes the
+  item under the issue's number. The issue is public and the item is not:
+  nothing from the item's body goes in it that a stranger should not read.
+{{- end }}
 
 ### Command safety
 

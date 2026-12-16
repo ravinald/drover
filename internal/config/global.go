@@ -126,6 +126,10 @@ func (c *Config) layerGlobal(path string) error {
 		return fmt.Errorf("%s: backlog.mirror publishes one project's item text, so it is per-project: "+
 			"set it in that project's %s, not here", path, FileName)
 	}
+	if md.IsDefined("github", "mode") {
+		return fmt.Errorf("%s: github.mode decides whether one project's items open public issues, so it is per-project: "+
+			"set it in that project's %s, not here", path, FileName)
+	}
 	// Checked against this file alone, because validate runs once over the
 	// layered value and names the project's file for whatever it finds there.
 	// The rest of [usage] stays with validate: its pairs may be completed by the

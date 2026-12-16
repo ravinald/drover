@@ -39,7 +39,8 @@ Each command, as typed after `drover`.
 | `link`                  | Adds an issue number to the item's `closes` key, so `finish` answers whoever filed it.                                    |
 | `live`                  | Runs an item's live check against its branch head and records the result.                                                 |
 | `mark-merged`           | Appends the completion row alone, for a merge recorded by hand.                                                           |
-| `new`                   | Writes a scaffolded item with no tracker issue behind it.                                                                 |
+| `migrate`               | Moves a project between tracker modes: reports by default, renames and relabels with `--apply`.                           |
+| `new`                   | Writes a scaffolded item; with `--issue-body`, opens its tracker issue first.                                             |
 | `notify`                | Sends a test event, or a sample of one `--event`, to each `[notify]` destination and prints each answer.                  |
 | `open-pr`               | Runs the merge gate and opens the pull request for a branch the review passed.                                            |
 | `projects`              | Lists every project drover has been pointed at on this machine.                                                           |
@@ -102,6 +103,10 @@ Each command's `--help` lists the rest.
 | `--live`                        | On `follow-ups`: hides rows whose every owner has merged.                                                     |
 | `--into <kind>`                 | On `split`: the namespace of the new item.                                                                    |
 | `--found-in <id>`               | On `new`: the item where the finding was noticed.                                                             |
+| `--issue-body <file>`           | On `new` and `split`: the public text of the issue to open before the item; required under synced.            |
+| `--to <mode>`                   | On `migrate`: the tracker mode to move to.                                                                    |
+| `--adopt all\|<ids>`            | On `migrate --to synced`: the items to rename to their issue's `GH` id.                                       |
+| `--apply`                       | On `migrate`: writes; without it the command reports. On `drive --cleanup`: removes what it listed.           |
 | `--sev`, `--by-sev`             | On `status` and `new`: filter or order by severity rank.                                                      |
 | `--no-tracker`                  | On `status` and `finish`: asks or writes nothing at the forge.                                                |
 | `--json`                        | On every read command that has it: one stable object per row, the form scripts parse.                         |
@@ -330,6 +335,7 @@ The `kind` each `drover check` finding carries, in its table and in `check --jso
 | `MIRROR DRIFT`        | A mirrored issue's requirements differ from the item's numbered list.                                 |
 | `MIRROR STALE`        | A mirrored issue's label, open state or blocked links lag the backlog.                                |
 | `MIRROR SHELVED`      | A shelved body's issue is still open or lacks `drover:deferred`.                                      |
+| `UNLABELED`           | Under synced, a `GH` item's issue lacks the `drover` label or its kind's label.                       |
 | `NO DISPOSITION`      | A merged item's `closes` issue has no disposition.                                                    |
 | `UNREVIEWED MERGE`    | A merged item's completion row lists commits no review read.                                          |
 | `STALE CONFIG`        | `.drover.toml` lacks a key `drover init` would write today.                                           |

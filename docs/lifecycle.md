@@ -111,6 +111,17 @@ drover new feature "publish a release binary" --sev H
 `new` allocates the next free id in the namespace matching the kind (see [Item ids](concepts.md#item-ids): `B1` is the first bug, `F1` the first feature) and writes the same scaffold `intake` does, minus the issue.
 A project with no tracker needs it to create an item at all, and a project with one still wants it: work that starts as a decision rather than as a bug report has no issue to take in.
 
+Under [`[github] mode = "synced"`](concepts.md#tracker-modes) the issue comes first, and `new` needs its text:
+
+```bash
+$EDITOR issue.md                                         # public text, answering the repository's issue form
+drover new bug "sign-in refused behind a proxy" --issue-body issue.md
+```
+
+drover selects the `.github/ISSUE_TEMPLATE` form whose labels carry the kind, refuses text that leaves a required field unanswered, opens the issue with the form's labels, the kind label and the severity label, and writes the item as `GH<n>` under the issue's number.
+The item is then drafted and accepted as any other, and may say far more than the issue does.
+`--issue-body` works under `hybrid` too, where it opens the issue and the item keeps a namespace id naming it in `issue:`.
+
 To scaffold from a tracker issue instead:
 
 ```bash
@@ -124,6 +135,7 @@ It is not the follow-up list.
 A row there is work somebody is going to do; a row in `drover follow-ups` is work nobody has priced, and an issue carrying neither appears in neither.
 
 That writes the body and quotes the issue as raw material.
+Under synced the item is `GH<n>` for issue `n`, and intake adds the `drover` membership and state labels to the issue, plus its kind and severity labels where it lacks them, without writing the reporter's text.
 The scaffold's severity is the tracker's own rank, read from the `severity_prefix` label; an issue carrying no rank drover recognizes scaffolds `M` if it is a bug and leaves the key empty otherwise, which is a fallback rather than an assessment.
 
 It does **not** write the requirements.
@@ -259,7 +271,7 @@ drover check
 Exit 0 clean, exit 2 on findings, exit 1 if it could not run the validation at all.
 Put it in CI; run it after any rename.
 
-Findings are `NO BACKLOG`, `NO SHELF`, `SHELF IS BACKLOG`, `NO VERIFY`, `UNDECLARED KEY`, `NO REQUIREMENTS`, `UNREADABLE`, `BAD VALUE`, `BAD RUNNER`, `BRIDGE SIGNED OUT`, `BRIDGE UNREACHABLE`, `BRIDGE VERSION`, `BAD LEDGER`, `ORPHAN ROW`, `SHELF CLASH`, `MISSING DEP`, `BAD DEPS`, `BRANCH CYCLE`, `MISSING REPORT`, `BAD REGISTER`, `NO LABEL`, `NO REGISTER`, `DUPLICATE ISSUE`, `ORPHANED FOLLOW-UP`, `NO CLOSES KEY`, `UNLINKED`, `NO DISPOSITION`, `UNMIRRORED`, `MIRROR DRIFT`, `MIRROR STALE`, `MIRROR SHELVED`, `STALE CONFIG`, `SUPERVISOR UNSET`, `BAD TEMPLATE`, `WHOLE TEMPLATE`, `STALE OVERRIDE`, `STALE BLOCK`, `STALE POLICY`, `BAD ADDENDUM`, `NO POINTER`, `NOT IN WORKTREE`, `BAD MARKERS`, `PROTECTED UNMATCHED`, `SEQUENCE CLASH`, `NO SIGNER`, `SESSION MARKER`, `PLACEHOLDER`, `HOLD MARKER`, `LIVE REQUIREMENT`, `BROAD CITATION`, `HAND EDITED`, `UNREVIEWED MERGE` and `BRANCH OVERLAP`.
+Findings are `NO BACKLOG`, `NO SHELF`, `SHELF IS BACKLOG`, `NO VERIFY`, `UNDECLARED KEY`, `NO REQUIREMENTS`, `UNREADABLE`, `BAD VALUE`, `BAD RUNNER`, `BRIDGE SIGNED OUT`, `BRIDGE UNREACHABLE`, `BRIDGE VERSION`, `BAD LEDGER`, `ORPHAN ROW`, `SHELF CLASH`, `MISSING DEP`, `BAD DEPS`, `BRANCH CYCLE`, `MISSING REPORT`, `BAD REGISTER`, `NO LABEL`, `NO REGISTER`, `DUPLICATE ISSUE`, `ORPHANED FOLLOW-UP`, `NO CLOSES KEY`, `UNLINKED`, `NO DISPOSITION`, `UNMIRRORED`, `MIRROR DRIFT`, `MIRROR STALE`, `MIRROR SHELVED`, `UNLABELED`, `STALE CONFIG`, `SUPERVISOR UNSET`, `BAD TEMPLATE`, `WHOLE TEMPLATE`, `STALE OVERRIDE`, `STALE BLOCK`, `STALE POLICY`, `BAD ADDENDUM`, `NO POINTER`, `NOT IN WORKTREE`, `BAD MARKERS`, `PROTECTED UNMATCHED`, `SEQUENCE CLASH`, `NO SIGNER`, `SESSION MARKER`, `PLACEHOLDER`, `HOLD MARKER`, `LIVE REQUIREMENT`, `BROAD CITATION`, `HAND EDITED`, `UNREVIEWED MERGE` and `BRANCH OVERLAP`.
 [Concepts](concepts.md#validation) says what each means.
 
 Then see where the item sits:

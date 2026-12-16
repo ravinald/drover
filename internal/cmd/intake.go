@@ -122,6 +122,9 @@ business and appears neither there nor in ` + "`drover follow-ups`" + `.`,
 			}
 			fmt.Printf("issue %s is already intaken: %s%s\n", s.issueRefTo(os.Stdout, number), rel(s.cfg.Root, path), note)
 			s.repairPromotion(number)
+			if s.cfg.Synced() && readable {
+				s.relabelIntaken(number)
+			}
 			return nil
 		}
 
@@ -147,13 +150,20 @@ business and appears neither there nor in ` + "`drover follow-ups`" + `.`,
 		if slug == "" {
 			slug = fmt.Sprintf("issue-%d", number)
 		}
-		id, path, err := s.mint(prefix, slug, s.scaffold(kind, number, issue, slug),
+		mintNum := 0
+		if s.cfg.Synced() {
+			prefix, mintNum = config.TrackerPrefix, number
+		}
+		id, path, err := s.mint(prefix, mintNum, slug, s.scaffold(kind, number, issue, slug),
 			ledger.Origin{Cmd: "intake", Issue: number}, nil)
 		if err != nil {
 			return err
 		}
 
 		fmt.Printf("\nscaffolded %s -> %s  (issue %s, %s)\n\n", id.Bare(), rel(s.cfg.Root, path), s.issueRefTo(os.Stdout, number), kind)
+		if s.cfg.Synced() {
+			s.adoptIssue(issue, kind, seedSeverity(kind, issue.Severity), stateScaffold)
+		}
 		if promoting {
 			if err := s.dropFollowUpLabel(number); err != nil {
 				fmt.Fprintf(errOut,
@@ -167,6 +177,25 @@ business and appears neither there nor in ` + "`drover follow-ups`" + `.`,
 		fmt.Printf("  then delete the stop marker and run: drover run %s --dry-run\n", id.Bare())
 		return nil
 	},
+}
+
+// relabelIntaken repairs the labels of an issue a synced item is numbered by,
+// which is what UNLABELED names as its remedy: the labels drover writes are
+// re-derived from the item and the issue's body is never touched.
+func (s *session) relabelIntaken(number int) {
+	for _, it := range s.backlog.Items {
+		if issueOf(it) != number {
+			continue
+		}
+		issue, err := gh.View(s.labels(), number)
+		if err != nil {
+			mirrorWarn("issue %s was not relabeled: %v", s.issueRefTo(os.Stderr, number), err)
+			return
+		}
+		state, _ := s.workState(it, s.cfg.LogDir())
+		s.adoptIssue(issue, s.kindOf(it), it.Get(s.cfg.Severity.Key), state)
+		return
+	}
 }
 
 // dropFollowUpLabel takes the issue off the follow-up list and announces it. The
@@ -381,7 +410,7 @@ var idDeadline = 30 * time.Second
 // command and leaves the body where it is, as a body row that will not write
 // does: deleting a body the operator may already have opened would lose more
 // than the row.
-func (s *session) mint(prefix, slug, body string, origin ledger.Origin, vet func(backlog.ID) error) (backlog.ID, string, error) {
+func (s *session) mint(prefix string, issueNum int, slug, body string, origin ledger.Origin, vet func(backlog.ID) error) (backlog.ID, string, error) {
 	dir := s.cfg.Abs(s.cfg.Paths.Backlog)
 	unlock, err := idalloc.Lock(dir)
 	if err != nil {
@@ -389,15 +418,28 @@ func (s *session) mint(prefix, slug, body string, origin ledger.Origin, vet func
 	}
 	defer unlock()
 
-	highest, err := s.highestIDs()
-	if err != nil {
-		return backlog.ID{}, "", err
-	}
-	id := backlog.ID{Prefix: prefix, Num: highest[prefix] + 1}
-	if s.cfg.IDAllocator() == config.AllocatorGit && !localAlloc {
-		counter := idalloc.Counter{Root: s.cfg.Root, Remote: s.cfg.IDRemote(), Log: os.Stderr, BeforePush: idPushHook, Timeout: idDeadline}
-		if id.Num, err = counter.Next(prefix, highest); err != nil {
-			return backlog.ID{}, "", allocRefusal(err)
+	var id backlog.ID
+	if prefix == config.TrackerPrefix {
+		// The number is the issue's, reserved by the tracker when it opened, so
+		// there is nothing to allocate: only a body already under it to refuse.
+		if issueNum <= 0 {
+			return backlog.ID{}, "", fmt.Errorf("an id under %s needs the issue number it names", prefix)
+		}
+		id = backlog.ID{Prefix: prefix, Num: issueNum}
+		if path, taken := s.idTaken(id); taken {
+			return backlog.ID{}, "", Refusal{fmt.Errorf("%s is already written at %s: issue #%d has its item", id.Bare(), rel(s.cfg.Root, path), issueNum)}
+		}
+	} else {
+		highest, err := s.highestIDs()
+		if err != nil {
+			return backlog.ID{}, "", err
+		}
+		id = backlog.ID{Prefix: prefix, Num: highest[prefix] + 1}
+		if s.cfg.IDAllocator() == config.AllocatorGit && !localAlloc {
+			counter := idalloc.Counter{Root: s.cfg.Root, Remote: s.cfg.IDRemote(), Log: os.Stderr, BeforePush: idPushHook, Timeout: idDeadline}
+			if id.Num, err = counter.Next(prefix, highest); err != nil {
+				return backlog.ID{}, "", allocRefusal(err)
+			}
 		}
 	}
 	if vet != nil {
@@ -458,6 +500,29 @@ func allocRefusal(err error) error {
 		return Refusal{fmt.Errorf("%w.\nNothing was written; run the command again", busy)}
 	}
 	return err
+}
+
+// idTaken finds a body already written under id, in the backlog or on the
+// shelf and whatever its slug, read fresh under the caller's lock. A body that
+// will not parse still holds its id, for highestIDs's reason.
+func (s *session) idTaken(id backlog.ID) (string, bool) {
+	prefixes := s.cfg.Prefixes()
+	if c, err := backlog.Load(s.cfg.Abs(s.cfg.Paths.Backlog), prefixes, s.cfg); err == nil {
+		if it, ok := c.Find(id); ok {
+			return it.Path, true
+		}
+		for _, b := range c.Broken {
+			if got, ok := b.ID(prefixes); ok && got == id {
+				return b.Path, true
+			}
+		}
+	}
+	if sh, err := backlog.LoadShelf(s.cfg.Abs(s.cfg.Paths.Shelf), prefixes); err == nil {
+		if path, ok := sh.Path(id); ok {
+			return path, true
+		}
+	}
+	return "", false
 }
 
 // highestIDs reads the highest number per prefix from the backlog and the

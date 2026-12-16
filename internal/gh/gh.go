@@ -53,7 +53,10 @@ type Labels struct {
 	// issue is an epic or a tracking issue, and reading it as an owner would
 	// invent one.
 	ItemIssues map[int]string
-	Limit      int
+	// Renamed maps an id an item no longer carries to the one it carries now,
+	// so an Owner: line written before the rename still names its owner.
+	Renamed map[string]string
+	Limit   int
 	// Dir is the directory gh runs in. It must be the project root: gh infers
 	// the repository from the working directory's git remote, so running from
 	// the caller's cwd resolves whatever tree they happen to stand in.
@@ -348,23 +351,41 @@ func DefinesLabel(l Labels, name string) (bool, error) {
 	if name == "" {
 		return false, fmt.Errorf("no label to look for")
 	}
+	names, err := LabelNames(l)
+	if err != nil {
+		return false, err
+	}
+	return slices.Contains(names, name), nil
+}
+
+// LabelNames is every label the repository defines, read live: a copy kept
+// anywhere else is a second vocabulary that drifts from the one issues use.
+func LabelNames(l Labels) ([]string, error) {
 	args := []string{"label", "list", "--limit", strconv.Itoa(labelPage), "--json", "name"}
 	out, err := run(l.Dir, l.scope(args))
 	if err != nil {
-		return false, fmt.Errorf("cannot read the label set: %w", err)
+		return nil, fmt.Errorf("cannot read the label set: %w", err)
 	}
 	var raw []struct {
 		Name string `json:"name"`
 	}
 	if err := json.Unmarshal(out, &raw); err != nil {
-		return false, fmt.Errorf("gh returned something that is not a label list: %w", err)
+		return nil, fmt.Errorf("gh returned something that is not a label list: %w", err)
 	}
-	for _, r := range raw {
-		if r.Name == name {
-			return true, nil
-		}
+	names := make([]string, len(raw))
+	for i, r := range raw {
+		names[i] = r.Name
 	}
-	return false, nil
+	return names, nil
+}
+
+// CreateLabel creates one label. Unlike the ensure every write runs, it
+// reports failure: its caller is creating labels on purpose and says so.
+func CreateLabel(l Labels, lb Label) error {
+	if _, err := run(l.Dir, l.scope([]string{"label", "create", lb.Name, "--color", lb.Color, "--description", lb.Description})); err != nil {
+		return fmt.Errorf("create label %q: %w", lb.Name, err)
+	}
+	return nil
 }
 
 // issue resolves one raw issue against the project's label vocabulary.
@@ -392,6 +413,9 @@ func (l Labels) issue(r rawIssue) Issue {
 		}
 	}
 	for _, id := range OwnerLines(r.Body) {
+		if now, ok := l.Renamed[id]; ok {
+			id = now
+		}
 		if !slices.Contains(is.Owners, id) {
 			is.Owners = append(is.Owners, id)
 		}
@@ -555,6 +579,11 @@ type Label struct {
 
 func (l Labels) ensure(want []Label) {
 	for _, lb := range want {
+		// No color is a label the caller read off the repository, so there is
+		// nothing to create.
+		if lb.Color == "" {
+			continue
+		}
 		_, _ = run(l.Dir, l.scope([]string{"label", "create", lb.Name, "--color", lb.Color, "--description", lb.Description}))
 	}
 }

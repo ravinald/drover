@@ -197,10 +197,18 @@ func (s *session) labels() gh.Labels {
 			}
 		}
 	}
+	var renamed map[string]string
+	if s.ledger != nil && len(s.ledger.Renames) > 0 {
+		renamed = map[string]string{}
+		for _, r := range s.ledger.Renames {
+			renamed[r.ID], _ = s.ledger.Current(r.ID)
+		}
+	}
 	return gh.Labels{
 		FollowUp:   s.cfg.GitHub.FollowUpLabel,
 		Severity:   s.cfg.GitHub.SeverityPrefix,
 		ItemIssues: items,
+		Renamed:    renamed,
 		Limit:      s.cfg.GitHub.PageLimit,
 		Dir:        s.cfg.Root,
 		Repo:       s.cfg.GitHub.Repo,

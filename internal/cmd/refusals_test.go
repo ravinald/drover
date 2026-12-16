@@ -428,11 +428,21 @@ func sealedCases() map[string][]refusalCase {
 				// finish fast-forwards the tree the test is running in.
 				newProject(t)
 				t.Setenv(runner.EnvActor, runner.ActorAgent)
-				return refuse(t, name, "1")
+				return refuse(t, append([]string{name}, sealedArgs(name)...)...)
 			},
 		}}
 	}
 	return out
+}
+
+// sealedArgs is what each operator command is given in a sealed session: an id
+// for most, and for one that takes no id, arguments it would otherwise accept,
+// so the refusal under test is the seal rather than cobra's argument check.
+func sealedArgs(name string) []string {
+	if name == cmdMigrate {
+		return []string{"--to", "synced"}
+	}
+	return []string{"1"}
 }
 
 func allRefusalCases() map[string][]refusalCase {

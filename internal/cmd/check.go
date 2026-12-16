@@ -221,6 +221,8 @@ wording, so never match on it.
                       accept, unaccept, split, run, finish, mark-merged,
                       unmark-merged or unshelve could not make, or a deps: line
                       edited by hand
+  UNLABELED           [github] mode = "synced" and a GH item's issue lacks the
+                      drover label or the label for the item's kind
   MIRROR SHELVED      a shelved body names a mirrored issue that is still open or
                       lacks the drover:deferred label: a tracker write shelve could
                       not make. drover unshelve <id>, then drover shelve <id>,
@@ -1140,7 +1142,7 @@ func (s *session) addMirror(rep *CheckReport, add func(Finding)) {
 		switch {
 		case issueOf(it) != 0:
 			mirrored = append(mirrored, it)
-		case s.isScaffold(it):
+		case s.isScaffold(it), !s.publishing():
 		case !s.done(id):
 			add(Finding{
 				Kind:    "UNMIRRORED",
@@ -1184,6 +1186,7 @@ func (s *session) addMirror(rep *CheckReport, add func(Finding)) {
 	for _, is := range index.Issues {
 		byNumber[is.Number] = asMirror(is)
 	}
+	s.addUnlabeled(mirrored, byNumber, index.Truncated(s.cfg.GitHub.PageLimit), add)
 	for _, it := range mirrored {
 		id, number := it.ID.Bare(), issueOf(it)
 		// Absent from the read: an intaken item's issue, which is the
@@ -1203,7 +1206,10 @@ func (s *session) addMirror(rep *CheckReport, add func(Finding)) {
 		if scaffold {
 			remedy = fmt.Sprintf("drover unaccept %s rewrites the issue's label; accept publishes it once the list is a contract again", id)
 		}
-		if got, ok := published(m.Body); !scaffold && (!ok || got != mirrorRequirements(it.Body)) {
+		if !s.publishing() && !scaffold {
+			remedy = fmt.Sprintf("drover accept %s relabels the issue from the backlog; under synced its body is never written", id)
+		}
+		if got, ok := published(m.Body); s.publishing() && !scaffold && (!ok || got != mirrorRequirements(it.Body)) {
 			add(Finding{
 				Kind:    "MIRROR DRIFT",
 				Message: fmt.Sprintf("issue #%d does not carry the requirements %s holds", number, id),
@@ -1239,6 +1245,41 @@ func (s *session) addMirror(rep *CheckReport, add func(Finding)) {
 			Detail:  fmt.Sprintf("drover unshelve %s, then drover shelve %s: a shelve whose tracker write failed is repaired by repeating it", sh.id, sh.id),
 			Path:    rel(s.cfg.Root, sh.path), ID: sh.id,
 		})
+	}
+}
+
+// addUnlabeled reports each item numbered by its issue whose issue does not say
+// so: no drover membership label, which leaves drover keeping none of its
+// labels in step, or no label for the item's kind, which is the one place a
+// reader of the tracker learns what kind of work it is. Under synced only, and
+// a membership miss is not reported past the page limit, where absence from
+// the read proves nothing.
+func (s *session) addUnlabeled(items []backlog.Item, byNumber map[int]mirrorIssue, truncated bool, add func(Finding)) {
+	if !s.cfg.Synced() {
+		return
+	}
+	for _, it := range items {
+		if it.ID.Prefix != config.TrackerPrefix {
+			continue
+		}
+		id, number := it.ID.Bare(), issueOf(it)
+		remedy := fmt.Sprintf("drover intake %d relabels it; the body is never written", number)
+		m, ok := byNumber[number]
+		if !ok {
+			if truncated {
+				continue
+			}
+			add(Finding{Kind: "UNLABELED",
+				Message: fmt.Sprintf("issue #%d for %s does not carry the %q label, so drover keeps none of its labels in step", number, id, mirrorMember),
+				Detail:  remedy, Path: rel(s.cfg.Root, it.Path), ID: id})
+			continue
+		}
+		kind := s.kindOf(it)
+		if kind != "" && !slices.ContainsFunc(m.Labels, func(l string) bool { return strings.EqualFold(l, kind) }) {
+			add(Finding{Kind: "UNLABELED",
+				Message: fmt.Sprintf("issue #%d for %s does not carry the %q label its kind names", number, id, kind),
+				Detail:  remedy, Path: rel(s.cfg.Root, it.Path), ID: id})
+		}
 	}
 }
 

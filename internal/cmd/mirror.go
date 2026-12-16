@@ -114,8 +114,16 @@ func (m mirrorIssue) missingLinks(want []int) []int {
 	return out
 }
 
-// mirroring reports whether this project publishes accepted items.
-func (s *session) mirroring() bool { return s.cfg.BacklogMirror() == config.MirrorGitHub }
+// mirroring reports whether drover keeps issue labels and open state in step
+// with the backlog: under the mirror, and for items numbered by their issue.
+func (s *session) mirroring() bool {
+	return s.cfg.BacklogMirror() == config.MirrorGitHub || s.cfg.Synced()
+}
+
+// publishing reports whether drover writes item requirements into issue
+// bodies. Only the mirror does: under synced the body is the public text
+// written for the issue, and the item can hold far more than belongs there.
+func (s *session) publishing() bool { return s.cfg.BacklogMirror() == config.MirrorGitHub }
 
 // issueOf is the number in an item's issue key, zero when it names none.
 func issueOf(it backlog.Item) int {
@@ -230,6 +238,12 @@ func mirrorWarn(format string, args ...any) {
 // be written back. Every tracker failure is reported and swallowed.
 func (s *session) publish(it backlog.Item) error {
 	if !s.mirroring() {
+		return nil
+	}
+	if !s.publishing() {
+		if issueOf(it) != 0 {
+			s.mirrorSync(it, false)
+		}
 		return nil
 	}
 	id := it.ID.Bare()
@@ -385,7 +399,7 @@ func (s *session) mirrorSync(it backlog.Item, publishing bool) {
 	id := it.ID.Bare()
 	logDir := s.cfg.LogDir()
 	if m, ok := s.mirrored(it); ok {
-		if publishing {
+		if publishing && s.publishing() {
 			s.writeRequirements(m, it)
 		}
 		state, _ := s.workState(it, logDir)

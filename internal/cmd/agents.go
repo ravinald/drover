@@ -49,7 +49,11 @@ type agentsNamespace struct {
 }
 
 type agentsData struct {
-	Project        string
+	Project string
+	// Synced is [github] mode = "synced", and IssueGuidance the guidance file
+	// it names relative to the root, empty when there is none.
+	Synced         bool
+	IssueGuidance  string
 	Bodies         string
 	Ledger         string
 	Reports        string
@@ -302,6 +306,8 @@ func (s *session) generatedAgents() (string, error) {
 		Optional:        cfg.Frontmatter.Optional,
 		Closes:          cfg.Known(backlog.KeyCloses),
 		Issue:           cfg.Known(backlog.KeyIssue),
+		Synced:          cfg.Synced(),
+		IssueGuidance:   relGuidance(cfg),
 		SeedCloses:      cfg.Intake.Closes == config.IntakeClosesIssue,
 		StopMarker:      cfg.Intake.StopMarker,
 		FollowUpLabel:   cfg.GitHub.FollowUpLabel,
@@ -345,7 +351,7 @@ func (s *session) generatedAgents() (string, error) {
 		d.VerifyCommands = append(d.VerifyCommands, agentsVerify{Name: name, Command: cfg.Verify[name]})
 	}
 
-	for _, prefix := range cfg.Prefixes() {
+	for _, prefix := range cfg.NamespacePrefixes() {
 		d.Namespaces = append(d.Namespaces, agentsNamespace{Prefix: prefix, Kind: cfg.IDs.Namespaces[prefix]})
 	}
 
@@ -546,4 +552,13 @@ func init() {
 		"with --write, set [supervise] merge_drive_pr and merge_protected_paths to operator, so every merge stays with a person")
 	agentsCmd.Flags().BoolVar(&agentsYes, "yes", false, "write a block that widens a policy without asking")
 	root.AddCommand(agentsCmd)
+}
+
+// relGuidance is the issue guidance file as the agents text names it.
+func relGuidance(cfg *config.Config) string {
+	p := cfg.IssueGuidancePath()
+	if p == "" {
+		return ""
+	}
+	return rel(cfg.Root, p)
 }
