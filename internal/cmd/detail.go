@@ -324,8 +324,12 @@ func decisionDetail(p pass) parkDetail {
 		if f := p.after.RefusedFindings; f != "" {
 			kept = ", its findings kept in " + f
 		}
+		why := fmt.Sprintf("max_review_rounds %d reached", p.cap)
+		if p.after.RefusedWhy == ledger.RefusedRepeat {
+			why = "sent back by two reviews running"
+		}
 		return parkDetail{
-			Detail: fmt.Sprintf("max_review_rounds %d reached; the refused request named %s%s", p.cap, named, kept),
+			Detail: fmt.Sprintf("%s; the refused request named %s%s", why, named, kept),
 			Log:    p.after.RefusedFindings,
 		}
 	}

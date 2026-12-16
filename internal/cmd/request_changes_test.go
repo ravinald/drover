@@ -832,10 +832,10 @@ func TestRequestChangesRefusesFindingsOutsideTheContract(t *testing.T) {
 	}
 }
 
-// A requirement the previous review sent back, sent back again, needs an
-// invariant written in between. The refusal writes nothing; the invariant
-// clears it for one round, and the next repeat needs another.
-func TestARepeatedRequirementNeedsAnInvariantFirst(t *testing.T) {
+// A requirement the previous review sent back, sent back again, is refused
+// and recorded for the operator. Only the operator's invariant clears it, for
+// one round, and the operator's --over-limit sends it back anyway.
+func TestARepeatedRequirementGoesToTheOperator(t *testing.T) {
 	t.Cleanup(func() { requestChangesFile, invariantFile, requestChangesStillOpen = "", "", nil })
 	dir, evidence := capProject(t, 0)
 	write(t, filepath.Join(dir, "work", "01-first.md"), sevenRequirements)
@@ -854,27 +854,54 @@ func TestARepeatedRequirementNeedsAnInvariantFirst(t *testing.T) {
 	if err == nil || Code(err) != ExitRefused {
 		t.Fatalf("R4 twice in a row with no invariant = %v, want a refusal", err)
 	}
-	if !strings.Contains(err.Error(), "drover invariant 1") || !strings.Contains(err.Error(), "R4") {
+	if !strings.Contains(err.Error(), "drover amend 1") || !strings.Contains(err.Error(), "R4") {
 		t.Errorf("the refusal names neither the requirement nor the command:\n%v", err)
 	}
 	if n := requestChangesRows(t, dir); n != 2 {
 		t.Errorf("%d changes rows after the refusal, want 2", n)
 	}
+	l, err := ledger.Load(filepath.Join(dir, "ledger.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := l.Counts("1")
+	if c.RefusedWhy != ledger.RefusedRepeat || !slices.Equal(c.RefusedReqs, []int{4}) || c.RefusedFindings == "" {
+		t.Errorf("refusal recorded as %q naming %v, findings %q; want %q naming [4] with a findings file",
+			c.RefusedWhy, c.RefusedReqs, c.RefusedFindings, ledger.RefusedRepeat)
+	}
+
+	// The reviewing session writing its own invariant does not lift the
+	// refusal: that invariant restates the requirement it is about to send back.
+	prop := filepath.Join(dir, "prop.md")
+	write(t, prop, "- Every place written carries its link.\n")
+	t.Setenv(runner.EnvActor, runner.ActorAgent)
+	invariantFile = ""
+	if err := execute(t, "invariant", "1", "-f", prop); err != nil {
+		t.Fatal(err)
+	}
+	if err := send("### R4 a second link is lost\n\nMissing again.\n"); Code(err) != ExitRefused {
+		t.Fatalf("after the reviewer's own invariant = %v, want a refusal", err)
+	}
+	if err := send("### R4 a second link is lost\n\nMissing again.\n", "--over-limit"); Code(err) != ExitRefused {
+		t.Errorf("--over-limit from a launched session = %v, want a refusal", err)
+	}
+	t.Setenv(runner.EnvActor, "")
 
 	if err := send("### R4 the link is not written\n\nStill missing.\n", "--still-open", "4"); err != nil {
 		t.Errorf("--still-open is the same defect unfixed and needs no invariant: %v", err)
 	}
 
-	prop := filepath.Join(dir, "prop.md")
-	write(t, prop, "- Every place written carries its link.\n")
 	invariantFile = ""
 	if err := execute(t, "invariant", "1", "-f", prop); err != nil {
 		t.Fatal(err)
 	}
 	if err := send("### R4 a third link is lost\n\nMissing.\n"); err != nil {
-		t.Fatalf("after an invariant: %v", err)
+		t.Fatalf("after the operator's invariant: %v", err)
 	}
 	if err := send("### R4 a fourth link is lost\n\nMissing.\n"); err == nil {
 		t.Error("the invariant cleared more than the round after it")
+	}
+	if err := send("### R4 a fourth link is lost\n\nMissing.\n", "--over-limit"); err != nil {
+		t.Errorf("the operator's --over-limit: %v", err)
 	}
 }

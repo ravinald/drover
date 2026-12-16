@@ -55,6 +55,19 @@ Read the code before you write a line of it. An item saying "improve the
 handler" produces a run that improves something; one citing
 `path/to/file.go:120-145` produces a run that can be checked. Cite the files
 and the lines you actually read.
+
+Two kinds of requirement cost the most rounds in review, because each lets a
+reviewer find one more case every pass:
+
+- A requirement that has the docs, a help text or a message describe what the
+  code does. Cite the code that does it. Where the code does not do it yet,
+  that is a behavior requirement of its own, with its own cases, or the text
+  says what the code does today; a sentence promising behavior nobody built
+  turns into a feature built one review finding at a time.
+- A requirement over an open set ("every client type", "each storage
+  backend", "any archive name"). List the cases it covers, as many as you
+  can ground in the code, and say what is out of scope. A reviewer checks a
+  list; without one, the next case it thinks of is a finding.
 {{ if .Posture }}
 This project's bar, which the requirements have to be answerable against:
 {{ .Posture }}

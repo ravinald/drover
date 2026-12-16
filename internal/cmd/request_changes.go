@@ -88,13 +88,18 @@ reviewer can tell a carried-over finding from a new one, so drover never
 infers it from the numbers alone. It refuses a number the previous request did
 not name, and refuses the flag on a first request.
 
-A requirement sent back by two review requests in a row needs an invariant
-between them. The second request is refused, and writes nothing, until
-` + "`drover invariant`" + ` has recorded the property those fixes keep breaking: a
-finding names the case that broke, and a number that comes back round after
-round is the sign that what may not break was never written down. A number
-marked --still-open or --operator is not counted, since the first is the same
-defect unfixed and the second goes to a person.
+A requirement sent back by two review requests in a row goes to the operator.
+The second request is refused and leaves the body untouched; its findings are
+kept in a refused-N file under [paths] reports and the refusal is recorded, so
+drive parks the item needs_decision. A number that comes back round after round
+with a new case each time is a requirement whose scope nobody decided, and
+another round decides it by accident. The refusal lifts once the operator takes
+a position: an invariant written outside any session drover launched, which
+states the property the next round holds the branch to, or an amend. An
+invariant a review session writes does not lift it. The operator can also send
+the findings back anyway with --over-limit. A number marked --still-open or
+--operator is not counted, since the first is the same defect unfixed and the
+second already goes to a person.
 
 --operator names the requirements whose finding no implementing session can
 meet as written: one that depends on a release upstream never made, on a
@@ -173,22 +178,7 @@ change the numbered requirements, refuses evidence whose only findings are
 					// worst case is that ambiguity rather than a request that appears
 					// to have been recorded.
 					//
-					// The findings are kept in a file of their own, because the
-					// body is untouched and the operator deciding the item reads
-					// them there. A file that would not write still records the
-					// refusal, and the refusal says the findings went unkept.
-					kept := ""
-					if path, err := s.keepRefused(it, text); err != nil {
-						fmt.Fprintf(errOut, "warn: the refused findings went unkept: %v\n", err)
-					} else {
-						kept = rel(s.cfg.Root, path)
-					}
-					if err := s.record(ledger.Row{
-						ID: it.ID.Bare(), Refused: "max_review_rounds", Reqs: findingRequirements(it, text),
-						Findings: kept, Date: ledger.Today(),
-					}); err != nil {
-						fmt.Fprintf(errOut, "warn: the cap refusal went unrecorded: %v\n", err)
-					}
+					kept := s.recordRefused(it, text, ledger.RefusedCap, findingRequirements(it, text))
 					return Refusal{capRefusal(it.ID.Bare(), n, limit, kept)}
 				}
 				if err := sealedFlag("request-changes", "over-limit",
@@ -216,7 +206,17 @@ change the numbered requirements, refuses evidence whose only findings are
 
 		if requestChangesSource == ledger.ChangesReview {
 			if again := s.repeatedWithoutInvariant(it, text, append(slices.Clone(operator), stillOpen...)); len(again) > 0 {
-				return Refusal{invariantRefusal(it.ID.Bare(), again, s.ledger.Counts(it.ID.Bare()).Reqs)}
+				if !requestChangesOverLimit {
+					last := s.ledger.Counts(it.ID.Bare()).Reqs
+					kept := s.recordRefused(it, text, ledger.RefusedRepeat, again)
+					return Refusal{repeatRefusal(it.ID.Bare(), again, last, kept)}
+				}
+				if err := sealedFlag("request-changes", "over-limit",
+					"a requirement sent back twice running waits on the operator's decision, and this session is the one it waits on"); err != nil {
+					return err
+				}
+				fmt.Printf("  ! %s sends %s back a second time running, and --over-limit sent it back anyway.\n",
+					it.ID.Bare(), requirementList(again))
 			}
 		}
 
@@ -305,17 +305,51 @@ func (s *session) repeatedWithoutInvariant(it backlog.Item, text string, exempt 
 	return out
 }
 
-// invariantRefusal is the refusal for a requirement sent back twice running,
-// naming the command that clears it, since the reviewer reading it has to act
-// on it before the pass ends.
-func invariantRefusal(id string, again, last []int) error {
-	return fmt.Errorf("the previous request for changes on %s named %s, and this one sends %s back again with no invariant written since.\n"+
-		"Nothing was written. A requirement that comes back round after round is missing the property its fixes keep breaking, "+
-		"and a finding names only the case that broke.\n"+
-		"Write that property first, as bullets: drover invariant %s -f {file}. It is a property of the product naming the requirement it protects, "+
-		"never one about the run's report or process. Then run this request again. "+
-		"Every later pass reads the invariant above the findings, and %s's [review] max_review_rounds still bounds the loop",
-		id, intList(last), requirementList(again), id, id)
+// recordRefused keeps a refused request's findings in a file of their own and
+// appends the refusal row, returning the file relative to the root. The body is
+// untouched by a refusal, so the operator deciding the item reads the findings
+// there. Recorded before the refusal returns, because the row is the evidence:
+// without it a review that wanted to send work back and was turned away leaves
+// an audit and no changes row, which is what a review that found nothing
+// leaves. Neither failure swallows the refusal; each is reported and the caller
+// is still told no.
+func (s *session) recordRefused(it backlog.Item, text, why string, reqs []int) string {
+	kept := ""
+	if path, err := s.keepRefused(it, text); err != nil {
+		fmt.Fprintf(errOut, "warn: the refused findings went unkept: %v\n", err)
+	} else {
+		kept = rel(s.cfg.Root, path)
+	}
+	if err := s.record(ledger.Row{
+		ID: it.ID.Bare(), Refused: why, Reqs: reqs, Findings: kept, Date: ledger.Today(),
+	}); err != nil {
+		fmt.Fprintf(errOut, "warn: the refusal went unrecorded: %v\n", err)
+	}
+	return kept
+}
+
+// repeatRefusal is the refusal for a requirement sent back twice running. The
+// reviewer reading it has nothing left to do but record its look: the decision
+// it would otherwise make by sending the branch round again is the operator's.
+func repeatRefusal(id string, again, last []int, findings string) error {
+	kept := "The findings are kept in " + findings + "; the item body is untouched."
+	if findings == "" {
+		kept = "The findings file would not write, so they live in this session's output alone; the item body is untouched."
+	}
+	return fmt.Errorf(
+		"the previous request for changes on %s named %s, and this one sends %s back again: this finding does not go\n"+
+			"back to the branch. The refusal is recorded. %s\n\n"+
+			"A requirement that comes back with a new case each round is one whose scope nobody decided, and a\n"+
+			"further round decides it by accident. Writing an invariant from this session does not lift this.\n\n"+
+			"Record the look, which this does not change:\n\n"+
+			"    drover audit %s <reviewed|verified> --code-by agent \"<what you traced>\"\n\n"+
+			"drive parks %s %s, and the operator decides it, with one of:\n\n"+
+			"    drover amend %s -f {requirements} --reason {text}   # bound or change the requirement\n"+
+			"    drover invariant %s -f {file}                      # the property the next round holds the branch to\n"+
+			"    drover signoff %s {n} {what was checked}            # a person meets the requirement\n"+
+			"    drover request-changes %s -f %s --over-limit        # it goes back to the branch anyway\n\n"+
+			"The choice is the operator's, not this session's",
+		id, intList(last), requirementList(again), kept, id, id, passNeedsDecision, id, id, id, id, findingsArg(findings))
 }
 
 // stillOpenAgainstLast checks --still-open against the previous changes row and
@@ -1057,7 +1091,7 @@ func init() {
 	requestChangesCmd.Flags().StringVarP(&requestChangesFile, "file", "f", "",
 		"the evidence to write, or - for stdin (required)")
 	requestChangesCmd.Flags().BoolVar(&requestChangesOverLimit, "over-limit", false,
-		"send it back although the item is at [review] max_review_rounds; the operator's call, refused inside a launched session")
+		"send it back although the item is at [review] max_review_rounds or the requirement was sent back by the previous request too; the operator's call, refused inside a launched session")
 	requestChangesCmd.Flags().BoolVar(&requestChangesYes, "yes", false,
 		"with --over-limit, write evidence drover warned contradicts the item's requirements")
 	requestChangesCmd.Flags().IntSliceVar(&requestChangesStillOpen, "still-open", nil,

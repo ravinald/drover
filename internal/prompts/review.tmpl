@@ -133,13 +133,17 @@ ledger records that a request for changes happened and a digest of it, never the
 
 {{ .Changes }}
 
-If you send back a requirement this block also named, write the property behind
-it first with `drover invariant {{ .ID }} -f <file>`: what the code must keep true
-for that requirement, which the fixes so far each broke in a new place. It is a
-property of the code, never of the run's report or process. A second
-round on one requirement is the sign that property is missing, and
-`request-changes` refuses that send-back until an invariant has been written
-since the last one.
+A requirement this block named that you would send back again goes to the
+operator, not to the branch. A second round on one requirement, each with a new
+case, is the sign that its scope was never decided, and a third round decides
+it by accident. `request-changes` refuses that send-back, keeps your findings
+in a file for the operator and parks the item; write the request as you
+would, let it refuse, and record your audit. Writing an invariant yourself
+does not lift the refusal: one written from this session restates the
+requirement it is about to send back. Two exceptions are not refused. A finding
+this block named that you reproduced unchanged is the same defect unfixed:
+pass its number with `--still-open`. A requirement no session can meet as
+written goes with `--operator`.
 {{ end }}
 {{- if .Earlier }}
 Rounds before this one, as headlines. `request-changes` replaces the section rather than
@@ -154,9 +158,9 @@ to say.
 None of these is an open finding and none of them is yours to re-judge. Read the
 list for what it says about where the defect is: rounds that each corrected a
 real gap and each produced the next one are circling a guarantee no requirement
-states. When you see that, the finding to write is the invariant, and
-`drover invariant {{ .ID }} -f <file>` is where it goes: a sixth correction aimed
-at the fifth symptom buys a seventh.
+states, or a scope nobody bounded. When you see that, the finding to write is
+the guarantee or the bound, in your request, for the operator to decide: a
+sixth correction aimed at the fifth symptom buys a seventh.
 {{ end }}
 {{- if .Closes }}
 Issues this item claims to resolve, read from the tracker just now. Whoever
@@ -424,7 +428,19 @@ Then:
   outside the worktree the session cannot write,
   on a decision nobody has made yet, or on evidence that does not exist, is
   recorded with `--operator` on the first pass it is seen, and not sent back as
-  an ordinary finding:
+  an ordinary finding. Two decisions nobody has made look like ordinary
+  findings, and are not:
+
+  - A requirement that has the docs (or a help text, a comment, a message)
+    describe behavior the code does not have, where no other requirement asks
+    for that behavior to be built. Holding the text true by code means
+    building a feature nobody specified, under a requirement about prose;
+    whether to build it, or to change the text to what the code does, is the
+    operator's call.
+  - A case outside the ones a requirement lists, under a requirement worded
+    over an open set ("every", "each", "any", "all") whose listed or obvious
+    cases the branch meets. Which further cases are in scope is the
+    operator's call; name the case and the cases already met.
 
       drover request-changes {{ .ID }} -f <file> --operator N[,N...]
 
