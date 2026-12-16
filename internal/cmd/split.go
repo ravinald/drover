@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/ravinald/drover/internal/backlog"
+	"github.com/ravinald/drover/internal/config"
 	"github.com/ravinald/drover/internal/gitcmd"
 	"github.com/ravinald/drover/internal/graph"
 	"github.com/ravinald/drover/internal/ledger"
@@ -18,9 +19,10 @@ import (
 )
 
 var (
-	splitInto  string
-	splitFile  string
-	splitAfter bool
+	splitInto      string
+	splitFile      string
+	splitAfter     bool
+	splitIssueBody string
 )
 
 var splitCmd = &cobra.Command{
@@ -136,7 +138,31 @@ row for it to the ledger, rewrites the deps line of the item split and appends a
 		if slug == "" {
 			return Refusal{fmt.Errorf("the title yields no filename component: %q", title)}
 		}
-		body, err := s.scaffoldWith(splitInto, title, proposal, splitRecord(it.ID.Bare()), nil)
+		if s.cfg.Synced() && splitIssueBody == "" {
+			return Refusal{fmt.Errorf("[github] mode = \"synced\" numbers every new item by its issue, so the issue comes first: " +
+				"write its public text to a file and pass --issue-body <file>; the proposal stays in the item")}
+		}
+		if splitIssueBody != "" && s.cfg.TrackerMode() == config.ModeLocal {
+			return Refusal{fmt.Errorf("--issue-body opens a tracker issue, and this project is local: %s", s.cfg.RegisterDeclaration())}
+		}
+		if splitIssueBody == "-" && splitFile == "-" {
+			return Refusal{fmt.Errorf("-f and --issue-body cannot both read stdin: put one in a file")}
+		}
+		issueNum, mintNum := 0, 0
+		if splitIssueBody != "" {
+			text, err := readEvidence(splitIssueBody, os.Stdin)
+			if err != nil {
+				return err
+			}
+			if issueNum, err = s.openItemIssue(issueDraft{Kind: splitInto, Title: title, Body: text, Rank: seedSeverity(splitInto, "")}); err != nil {
+				return err
+			}
+			fmt.Printf("opened issue %s\n", s.issueRefTo(os.Stdout, issueNum))
+			if s.cfg.Synced() {
+				prefix, mintNum = config.TrackerPrefix, issueNum
+			}
+		}
+		body, err := s.scaffoldWith(splitInto, title, proposal, splitRecord(it.ID.Bare()), nil, issueNum)
 		if err != nil {
 			return err
 		}
@@ -151,10 +177,14 @@ row for it to the ledger, rewrites the deps line of the item split and appends a
 		// already names it. Checked anyway: the id comes from the tree, the shelf
 		// and possibly a remote counter, and an id reused after a hand edit would
 		// otherwise write a dependency on itself.
-		id, path, err := s.mint(prefix, slug, body, ledger.Origin{Cmd: "split", SplitFrom: it.ID.Bare()}, func(id backlog.ID) error {
+		id, path, err := s.mint(prefix, mintNum, slug, body, ledger.Origin{Cmd: "split", SplitFrom: it.ID.Bare()}, func(id backlog.ID) error {
 			return s.acyclic(it, id.Bare())
 		})
 		if err != nil {
+			if issueNum != 0 {
+				return fmt.Errorf("issue #%d is open and its item was not written: %w.\n"+
+					"drover intake %d writes the item from it; add it to %s's deps by hand", issueNum, err, issueNum, it.ID.Bare())
+			}
 			return err
 		}
 
@@ -186,11 +216,15 @@ row for it to the ledger, rewrites the deps line of the item split and appends a
 // human to fill, and a body carrying that below a real one has requirements 1
 // and 2 blank and requirement 3 written, which is the state the marker exists to
 // prevent rather than one more thing for the operator to tidy.
-func (s *session) scaffoldWith(kind, title, proposal, record string, deps []string) (string, error) {
-	full := s.scaffoldBody(kind, title, map[string]string{
+func (s *session) scaffoldWith(kind, title, proposal, record string, deps []string, issue int) (string, error) {
+	seed := map[string]string{
 		s.cfg.Severity.Key: seedSeverity(kind, ""),
 		backlog.KeyDeps:    strings.Join(deps, " "),
-	})
+	}
+	if issue != 0 {
+		seed[backlog.KeyIssue] = fmt.Sprintf("%d", issue)
+	}
+	full := s.scaffoldBody(kind, title, seed)
 	block := stopBlock(s.cfg.Intake.StopMarker)
 	last := block[len(block)-2]
 	_, after, ok := strings.Cut(full, last+"\n")
@@ -429,6 +463,8 @@ func init() {
 		"the kind of item to write, from [ids] namespaces (required)")
 	splitCmd.Flags().StringVarP(&splitFile, "file", "f", "",
 		"the extraction proposal, or - for stdin (required)")
+	splitCmd.Flags().StringVar(&splitIssueBody, "issue-body", "",
+		"open the new item's tracker issue first from this file's public text (- for stdin); required under [github] mode = \"synced\"")
 	splitCmd.Flags().BoolVar(&splitAfter, "after", false,
 		"the item split waits on the new one, which is the only direction and the default")
 	localFlag(splitCmd)

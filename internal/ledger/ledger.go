@@ -345,8 +345,17 @@ type Row struct {
 	// field rather than a shape of its own because every verify run ends in one of
 	// those rows, and a second row per run would double what the ledger holds
 	// about each catch-up.
-	VerifyMS int64  `json:"verify_ms,omitempty"`
-	Date     string `json:"date"`
+	VerifyMS int64 `json:"verify_ms,omitempty"`
+	// RenamedTo is the rename shape: the item ID names now lives under this id.
+	// `drover migrate` writes it when it moves an item into a new numbering, so
+	// every row recorded under the old id still answers for the item. Load
+	// reads every other row's id through it, and keeps the rename rows apart
+	// in Ledger.Renames, because they describe an id rather than an item.
+	//
+	// A release that predates the shape decodes it as a row carrying an id and
+	// a date and nothing else, which no fold counts.
+	RenamedTo string `json:"renamed_to,omitempty"`
+	Date      string `json:"date"`
 	// TS is the instant the row was written, RFC 3339 with the writer's offset.
 	// Date stays beside it rather than being derived from it, because every
 	// reader written before TS existed keys on date, and a row appended by hand
@@ -936,6 +945,32 @@ type Ledger struct {
 	// Warnings is every usage_warning row, in file order.
 	Warnings  []Row
 	Malformed []Malformed
+	// Renames is every rename row, in file order. Rows already carry the id
+	// they were renamed to; this is what remembers the old one.
+	Renames []Row
+}
+
+// Current is the id bare now lives under, following renames in order, and
+// whether any rename moved it.
+func (l *Ledger) Current(bare string) (string, bool) {
+	moved := false
+	for range l.Renames {
+		next, ok := l.renamedFrom(bare)
+		if !ok {
+			break
+		}
+		bare, moved = next, true
+	}
+	return bare, moved
+}
+
+func (l *Ledger) renamedFrom(bare string) (string, bool) {
+	for i := len(l.Renames) - 1; i >= 0; i-- {
+		if r := l.Renames[i]; r.ID == bare {
+			return r.RenamedTo, true
+		}
+	}
+	return "", false
 }
 
 // UsageRowID is the id a usage_warning row carries. Like DriveRowID it holds
@@ -1042,10 +1077,22 @@ func Load(path string) (*Ledger, error) {
 			l.Malformed = append(l.Malformed, Malformed{Line: n, Text: text, Err: fmt.Errorf("no id")})
 			continue
 		}
+		if r.RenamedTo != "" {
+			l.Renames = append(l.Renames, r)
+			continue
+		}
 		l.Rows = append(l.Rows, r)
 	}
 	if err := sc.Err(); err != nil {
 		return nil, fmt.Errorf("read %s: %w", path, err)
+	}
+	// A rename applies to the rows before it and after it alike: a hand-appended
+	// row under the old id still describes the item, and dropping it would lose
+	// a fact nobody can re-derive.
+	if len(l.Renames) > 0 {
+		for i := range l.Rows {
+			l.Rows[i].ID, _ = l.Current(l.Rows[i].ID)
+		}
 	}
 	return l, nil
 }

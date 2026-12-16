@@ -94,11 +94,13 @@ var resolved = map[string]string{
 // still sits in Default, because Keys answers what the struct holds; a report
 // that prints one of these prints it commented.
 var unset = map[string]string{
-	"live":                "no live check",
-	"usage.weekly_budget": "no budget",
-	"t3.url":              "no T3 Code server",
-	"t3.project":          "the drover project's own name",
-	"intake.closes":       "intake leaves closes empty",
+	"live":                  "no live check",
+	"usage.weekly_budget":   "no budget",
+	"t3.url":                "no T3 Code server",
+	"t3.project":            "the drover project's own name",
+	"intake.closes":         "intake leaves closes empty",
+	"github.mode":           "local without a tracker, hybrid with one",
+	"github.issue_guidance": "CONTRIBUTING.md when the project has one",
 }
 
 // NotifyKeys is every key under notify., the destination keys written under

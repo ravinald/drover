@@ -3,23 +3,26 @@ package cmd
 import (
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"unicode"
 
+	"github.com/ravinald/drover/internal/config"
 	"github.com/ravinald/drover/internal/ledger"
 	"github.com/ravinald/drover/internal/sev"
 	"github.com/spf13/cobra"
 )
 
 var (
-	newSev     string
-	newFoundIn string
-	newFile    string
+	newSev       string
+	newFoundIn   string
+	newFile      string
+	newIssueBody string
 )
 
 var newCmd = &cobra.Command{
-	Use:   "new <kind> <title> [-f <file>]",
-	Short: "Write a scaffolded item, with no tracker involved.",
+	Use:   "new <kind> <title> [-f <file>] [--issue-body <file>]",
+	Short: "Write a scaffolded item, opening its issue first when the project tracks one.",
 	Long: `Allocates the next free id in the namespace matching <kind> and writes a
 scaffold there: the frontmatter this project declares, the stop marker, and an
 empty numbered list for a human to fill in.
@@ -40,7 +43,22 @@ finding filed without one leaves its description in the audit note of the item
 under review, which nobody reads when writing the new item's requirements. The
 marker stays, so the item is no more runnable than without it. An empty text is
 refused, and so is one carrying the stop marker, which would survive accept
-deleting the first.`,
+deleting the first.
+
+--issue-body opens the item's tracker issue first, from a file holding the
+text everyone on the tracker reads: public, so nothing private, and usually far
+shorter than the item. drover reads the repository's labels and its
+.github/ISSUE_TEMPLATE live, picks the template whose labels carry <kind>,
+refuses text that leaves a required form field unanswered, and opens the issue
+with the template's labels, the kind label and the severity label. Then it
+writes the item, naming the issue.
+
+Under [github] mode = "synced" the flag is required and the item takes the
+issue's number: issue #340 is GH340. Under hybrid it is optional and the item
+keeps a namespace id. A project with no tracker refuses it. When the tracker
+refuses, nothing is written on either side; when the issue opens and the body
+then cannot be written, the refusal names the issue and the intake that
+recovers it.`,
 	Example: `  drover new bug "the resolver drops a trailing dot"
   drover new feature "publish a release binary" --sev H
   drover new bug "re-vet skips proxy-cached objects" --found-in F41 -f -   # a gap in merged F41, described on stdin
@@ -48,6 +66,8 @@ deleting the first.`,
   Then write the requirements and accept them:
     $EDITOR .drover/backlog/B14-the-resolver-drops-a-trailing-dot.md
     drover accept B14
+
+  drover new bug "token sign-in refused behind a proxy" --issue-body issue.md   # issue first, then GH<n>
 
   --sev seeds the frontmatter rank. Omitted, a bug scaffolds M and everything
   else scaffolds unranked, which is what intake does with an issue the tracker
@@ -110,8 +130,28 @@ deleting the first.`,
 		if err != nil {
 			return err
 		}
-		body := s.scaffoldBody(kind, title, map[string]string{s.cfg.Severity.Key: rank})
+		issueText, err := s.newIssueText()
+		if err != nil {
+			return err
+		}
+		seed := map[string]string{s.cfg.Severity.Key: rank}
+		mintNum := 0
+		if issueText != "" {
+			n, err := s.openItemIssue(issueDraft{Kind: kind, Title: title, Body: issueText, Rank: rank})
+			if err != nil {
+				return err
+			}
+			fmt.Printf("opened issue %s\n", s.issueRefTo(os.Stdout, n))
+			seed["issue"] = fmt.Sprintf("%d", n)
+			if s.cfg.Synced() {
+				prefix, mintNum = config.TrackerPrefix, n
+			}
+		}
+		body := s.scaffoldBody(kind, title, seed)
 		origin := ledger.Origin{Cmd: "new"}
+		if n := seed["issue"]; n != "" {
+			origin.Issue, _ = strconv.Atoi(n)
+		}
 		if newFoundIn != "" {
 			body = withProvenance(body, newFoundIn, foundTitle)
 			origin.FoundIn = newFoundIn
@@ -119,8 +159,12 @@ deleting the first.`,
 		if description != "" {
 			body = aboveRole(body, description+"\n\n")
 		}
-		id, path, err := s.mint(prefix, slug, body, origin, nil)
+		id, path, err := s.mint(prefix, mintNum, slug, body, origin, nil)
 		if err != nil {
+			if n := seed["issue"]; n != "" {
+				return fmt.Errorf("issue #%s is open and its item was not written: %w.\n"+
+					"drover intake %s writes the item from it", n, err, n)
+			}
 			return err
 		}
 
@@ -253,6 +297,36 @@ func (s *session) newDescription() (string, error) {
 	return trimBlankLines(text), nil
 }
 
+// newIssueText reads --issue-body, and refuses the combinations that cannot
+// work: synced without it, a project with no tracker with it, and both flags
+// reading one stdin.
+func (s *session) newIssueText() (string, error) {
+	if newIssueBody == "" {
+		if s.cfg.Synced() {
+			return "", Refusal{fmt.Errorf("[github] mode = \"synced\" numbers every new item by its issue, so the issue comes first: " +
+				"write its public text to a file and pass --issue-body <file>")}
+		}
+		return "", nil
+	}
+	if s.cfg.TrackerMode() == config.ModeLocal {
+		return "", Refusal{fmt.Errorf("--issue-body opens a tracker issue, and this project is local: %s", s.cfg.RegisterDeclaration())}
+	}
+	if newIssueBody == "-" && newFile == "-" {
+		return "", Refusal{fmt.Errorf("-f and --issue-body cannot both read stdin: put one in a file")}
+	}
+	if localAlloc && s.cfg.Synced() {
+		return "", Refusal{fmt.Errorf("--local allocates from disk, and under synced the id is the issue's number: drop --local")}
+	}
+	text, err := readEvidence(newIssueBody, os.Stdin)
+	if err != nil {
+		return "", err
+	}
+	if strings.TrimSpace(text) == "" {
+		return "", Refusal{fmt.Errorf("%s is empty: the issue text is what the tracker shows everyone", newIssueBody)}
+	}
+	return text, nil
+}
+
 // trimBlankLines drops the blank lines around text and the whitespace at its
 // end, and nothing else. TrimSpace would also strip the first line's indent,
 // and a finding that opens with an indented command and its output, the form
@@ -270,6 +344,8 @@ func init() {
 		"the merged item this was found while working, named in the scaffold body (an unmerged one is refused)")
 	newCmd.Flags().StringVarP(&newFile, "file", "f", "",
 		"a description written into the scaffold above the placeholder, - for stdin")
+	newCmd.Flags().StringVar(&newIssueBody, "issue-body", "",
+		"open the tracker issue first from this file's public text (- for stdin); required under [github] mode = \"synced\"")
 	newCmd.Flags().StringVar(&newSev, "sev", "",
 		"severity rank: C, H, M or L (default: M for a bug, unranked otherwise)")
 	localFlag(newCmd)

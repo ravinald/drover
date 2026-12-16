@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -1170,5 +1171,55 @@ func TestSignoffIsRefusedInThePerUserFile(t *testing.T) {
 		if _, err := Load(root); err == nil || !strings.Contains(err.Error(), "per-project") {
 			t.Errorf("a per-user %s loaded or was refused for another reason: %v", line, err)
 		}
+	}
+}
+
+// [github] mode resolves from the register when unset, so no project written
+// before the key changes behavior, and synced is refused beside anything that
+// would undo it: the mirror rewriting the issue body, a register with no
+// tracker, or a schema that cannot record the issue and kind every item needs.
+func TestTrackerMode(t *testing.T) {
+	const keys = "\n[frontmatter]\nrequired = [\"title\", \"deps\"]\noptional = [\"issue\", \"kind\"]\n"
+	for _, c := range []struct {
+		name, extra, want, refused string
+	}{
+		{name: "default is hybrid", want: ModeHybrid},
+		{name: "no tracker is local", extra: "\n[register]\nbackend = \"none\"\n", want: ModeLocal},
+		{name: "synced", extra: keys + "\n[github]\nmode = \"synced\"\n", want: ModeSynced},
+		{name: "unknown", extra: "\n[github]\nmode = \"mirrored\"\n", refused: `github.mode is "mirrored"`},
+		{name: "synced with the mirror", extra: keys + "\n[github]\nmode = \"synced\"\n[backlog]\nmirror = \"github\"\n", refused: "drop backlog.mirror"},
+		{name: "synced without a tracker", extra: keys + "\n[github]\nmode = \"synced\"\n[register]\nbackend = \"file\"\n", refused: `register.backend = "file"`},
+		{name: "synced without the kind key", extra: "\n[frontmatter]\nrequired = [\"title\", \"deps\"]\noptional = [\"issue\"]\n[github]\nmode = \"synced\"\n", refused: `does not declare it`},
+		{name: "a GH namespace", extra: "\n[ids]\nnamespaces = { GH = \"bug\" }\n", refused: `declares "GH"`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			root := write(t, map[string]string{FileName: minimal + c.extra, "go.mod": "module x\n"})
+			cfg, err := Load(root)
+			if c.refused != "" {
+				if err == nil || !strings.Contains(err.Error(), c.refused) {
+					t.Fatalf("load = %v, want a refusal naming %q", err, c.refused)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := cfg.TrackerMode(); got != c.want {
+				t.Errorf("mode = %q, want %q", got, c.want)
+			}
+			if !slices.Contains(cfg.Prefixes(), TrackerPrefix) {
+				t.Errorf("prefixes %v omit %s, so a GH id would not parse in this mode", cfg.Prefixes(), TrackerPrefix)
+			}
+		})
+	}
+}
+
+// One per-user value would open public issues for every project on the machine.
+func TestTrackerModeIsRefusedInThePerUserFile(t *testing.T) {
+	withGlobal(t, "[github]\nmode = \"synced\"\n")
+	root := write(t, map[string]string{FileName: minimal, "go.mod": "module x\n"})
+	_, err := Load(root)
+	if err == nil || !strings.Contains(err.Error(), "github.mode") {
+		t.Fatalf("load = %v, want a refusal naming github.mode", err)
 	}
 }

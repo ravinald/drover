@@ -647,6 +647,67 @@ type GitHub struct {
 	// title becomes the squash commit's subject on the trunk, read by people who
 	// have no backlog to resolve an item id against.
 	PRTitle string `toml:"pr_title"`
+	// Mode is one of Modes(). Empty resolves through TrackerMode, so a config
+	// written before the key existed keeps the behavior it had.
+	//
+	// Per-project only, like backlog.mirror: under synced every new item opens
+	// an issue first, and one value in the per-user file would do that on every
+	// project on the machine, private ones included.
+	Mode string `toml:"mode"`
+	// IssueGuidance names the file a session writing issue text reads first:
+	// the project's own rules for what an issue says and how. Empty resolves
+	// through IssueGuidancePath to CONTRIBUTING.md when the project has one.
+	IssueGuidance string `toml:"issue_guidance"`
+}
+
+// The tracker modes: where work is numbered and who else sees it.
+const (
+	// ModeLocal numbers and tracks work in the backlog alone.
+	ModeLocal = "local"
+	// ModeHybrid keeps drover's own ids beside the tracker's: an item names
+	// its issue, and the two numbers differ.
+	ModeHybrid = "hybrid"
+	// ModeSynced numbers each new item by its issue: GH<n> is #<n>. The issue
+	// is written first, as public text, and drover keeps its labels and open
+	// state in step without ever writing its body.
+	ModeSynced = "synced"
+)
+
+// Modes lists the tracker modes in the order the reference documents them.
+func Modes() []string { return []string{ModeLocal, ModeHybrid, ModeSynced} }
+
+// TrackerPrefix is the id prefix of an item numbered by its issue. It names no
+// kind, so such an item carries its kind in the kind key. It is valid in every
+// mode, so a project that leaves synced keeps reading the items it made there.
+const TrackerPrefix = "GH"
+
+// TrackerMode resolves [github] mode. Unset derives from the register: a
+// project with no tracker is local, every other one hybrid, which is what
+// drover did before the key existed.
+func (c *Config) TrackerMode() string {
+	if c.GitHub.Mode != "" {
+		return c.GitHub.Mode
+	}
+	if c.RegisterBackend() != BackendGitHub {
+		return ModeLocal
+	}
+	return ModeHybrid
+}
+
+// Synced reports whether new items are numbered by their issue.
+func (c *Config) Synced() bool { return c.TrackerMode() == ModeSynced }
+
+// IssueGuidancePath is the absolute path of the issue-writing guidance, empty
+// when the project names none and has no CONTRIBUTING.md.
+func (c *Config) IssueGuidancePath() string {
+	if c.GitHub.IssueGuidance != "" {
+		return c.Abs(c.GitHub.IssueGuidance)
+	}
+	p := filepath.Join(c.Root, "CONTRIBUTING.md")
+	if _, err := os.Stat(p); err == nil {
+		return p
+	}
+	return ""
 }
 
 // Forge is drive's reading of a head's check runs, between the wait for them to
@@ -1065,12 +1126,19 @@ func (c *Config) BacklogMirror() string {
 	return MirrorNone
 }
 
-// Prefixes returns the configured namespace keys in a stable order.
-func (c *Config) Prefixes() []string {
+// NamespacePrefixes returns the configured namespace keys in a stable order.
+func (c *Config) NamespacePrefixes() []string {
 	out := make([]string, 0, len(c.IDs.Namespaces))
 	for k := range c.IDs.Namespaces {
 		out = append(out, k)
 	}
+	sort.Strings(out)
+	return out
+}
+
+// Prefixes is every prefix an id may carry: the namespaces and TrackerPrefix.
+func (c *Config) Prefixes() []string {
+	out := append(c.NamespacePrefixes(), TrackerPrefix)
 	sort.Strings(out)
 	return out
 }
@@ -1372,6 +1440,37 @@ func (c *Config) validateAddendum(path string) error {
 	return nil
 }
 
+// validateMode refuses a mode drover does not know and a synced project whose
+// other settings would undo it. The mirror rewrites an issue body with the
+// item's requirements, which under synced is the public text somebody wrote
+// for the issue: keeping both would publish what the item keeps private.
+func (c *Config) validateMode(path string) error {
+	mode := c.GitHub.Mode
+	switch mode {
+	case "", ModeLocal, ModeHybrid:
+		return nil
+	case ModeSynced:
+	default:
+		return fmt.Errorf("%s: github.mode is %q (known: %s)", path, mode, strings.Join(Modes(), ", "))
+	}
+	if c.Backlog.Mirror == MirrorGitHub {
+		return fmt.Errorf("%s: github.mode = %q and backlog.mirror = %q: the mirror rewrites each issue body "+
+			"with the item's requirements, and under synced that body is the public text written for the issue; drop backlog.mirror",
+			path, mode, c.Backlog.Mirror)
+	}
+	if b := c.RegisterBackend(); b != BackendGitHub {
+		return fmt.Errorf("%s: github.mode = %q numbers items by their issues and register.backend = %q says there is no tracker: drop one",
+			path, mode, b)
+	}
+	for _, key := range []string{backlog.KeyIssue, backlog.KeyKind} {
+		if !c.Known(key) {
+			return fmt.Errorf("%s: github.mode = %q writes %q on every item and [frontmatter] does not declare it: add it to optional",
+				path, mode, key)
+		}
+	}
+	return nil
+}
+
 // validateMirror refuses a mirror drover cannot keep. Publishing writes the new
 // issue number into the item's issue key, and an item that cannot carry the key
 // would be published again by every accept, one duplicate issue per run.
@@ -1577,6 +1676,9 @@ func (c *Config) validate(path string) error {
 				return fmt.Errorf("%s: namespace prefix %q must be uppercase ASCII — it becomes a filename component", path, prefix)
 			}
 		}
+		if prefix == TrackerPrefix {
+			return fmt.Errorf("%s: ids.namespaces declares %q, which drover reserves for items numbered by their issue: pick another prefix", path, prefix)
+		}
 	}
 	if err := c.validateAllocator(path); err != nil {
 		return err
@@ -1636,6 +1738,9 @@ func (c *Config) validate(path string) error {
 		}
 	}
 	if err := c.validateRegister(path); err != nil {
+		return err
+	}
+	if err := c.validateMode(path); err != nil {
 		return err
 	}
 	if err := c.validateMirror(path); err != nil {

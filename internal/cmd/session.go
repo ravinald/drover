@@ -26,6 +26,9 @@ type session struct {
 	// work, and anything that rendered from it would show a backlog of items
 	// nobody intends to do.
 	shelf *backlog.Shelf
+	// announced holds the renamed ids current has already named, so a command
+	// resolving one id many times says it once.
+	announced map[string]bool
 	// tree is the worktree drive opened for the item in hand, empty everywhere
 	// else. Records stay at cfg.Root whatever it holds: tree answers where the
 	// work happens, never where it is written down.
@@ -402,6 +405,7 @@ func (s *session) resolve(bare string) (idState, string) {
 // item resolves a bare id to its body, with an error naming what a caller can
 // do about a miss.
 func (s *session) item(bare string) (backlog.Item, error) {
+	bare = s.current(bare)
 	id, err := s.parseID(bare)
 	if err != nil {
 		return backlog.Item{}, err
@@ -418,6 +422,7 @@ func (s *session) item(bare string) (backlog.Item, error) {
 // this is separate from item: retiring a body that will not read is the case
 // that verb exists for, and a rename needs a path rather than a parsed item.
 func (s *session) body(bare string) (backlog.ID, string, error) {
+	bare = s.current(bare)
 	id, err := s.parseID(bare)
 	if err != nil {
 		return backlog.ID{}, "", err
@@ -427,6 +432,27 @@ func (s *session) body(bare string) (backlog.ID, string, error) {
 		return id, path, nil
 	}
 	return backlog.ID{}, "", s.unresolved(id, state, path)
+}
+
+// current is the id bare names now. An id `drover migrate` moved answers for
+// the item under its new id, and says so once, because a person typing the old
+// one is about to read output that names the new.
+func (s *session) current(bare string) string {
+	if s.ledger == nil {
+		return bare
+	}
+	now, moved := s.ledger.Current(bare)
+	if !moved {
+		return bare
+	}
+	if s.announced == nil {
+		s.announced = map[string]bool{}
+	}
+	if !s.announced[bare] {
+		s.announced[bare] = true
+		fmt.Fprintf(errOut, "note: %s is now %s\n", bare, now)
+	}
+	return now
 }
 
 // parseID reads an id and holds it to the range the project declares.

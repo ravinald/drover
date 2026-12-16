@@ -15,6 +15,10 @@ The id is an optional letter prefix, a number, and an optional lowercase sub-let
   The defaults `drover init` writes are `B` for bug, `E` for enhancement and `F` for feature, so `B1` reads as a bug and `F3` as a feature.
   Prefixes are uppercase ASCII, because they become part of a filename.
   Namespaced ids are unbounded: work that arrives after the plan closed has no natural ceiling.
+- **`GH` is the tracker's number.**
+  Under [`[github] mode = "synced"`](#tracker-modes) a new item takes its issue's number: issue #340 is `GH340`.
+  `GH` names no kind, so such an item records its kind in the `kind` key.
+  The prefix is reserved in every mode, so a namespace may not declare it and a project that leaves synced keeps reading its `GH` items.
 
 Ids come in two forms, and they are not interchangeable:
 
@@ -98,7 +102,7 @@ Every command carries an actor alongside its safety class, and the two answer di
 Safety is how far the effect reaches: `init` writes a file, `finish` writes a ledger row, `intake` writes to a tracker.
 Actor is narrower (may an agent run this unsupervised?), and only one of those three is a no.
 
-Fifteen are the operator's: `accept`, `unaccept`, `amend`, `fold`, `touch`, `signoff`, `certify`, `intake`, `live`, `finish`, `mark-merged`, `unmark-merged`, `open-pr`, `drive` and `supervise`.
+Sixteen are the operator's: `accept`, `unaccept`, `amend`, `fold`, `touch`, `signoff`, `certify`, `intake`, `live`, `finish`, `mark-merged`, `unmark-merged`, `open-pr`, `migrate`, `drive` and `supervise`.
 Two flags are the operator's on commands a session otherwise runs: `request-changes --over-limit` and `invariant --remove`.
 Each certifies work somebody else has to trust, reaches something other people read, or launches sessions, and a session certifying its own output is the failure the whole audit ladder exists to prevent.
 drover exports `DROVER_ACTOR=agent` into every session it launches and those fifteen refuse there, exit 3.
@@ -224,6 +228,60 @@ A shelved body is not an item `accept` can read, so `MIRROR SHELVED` is repaired
 `check` reads every issue carrying the `drover` label in one call, open and closed, and degrades the way `ORPHANED FOLLOW-UP` does: an unreachable tracker is a `note:` line, never a finding.
 `drover:in-progress` passes for `ready` or `implemented`, since nothing on disk can tell a live session from a label left behind.
 
+## Tracker modes
+
+`[github] mode` says how a project numbers work against its tracker.
+
+| Mode     | Ids                                                      | What drover writes to the tracker                                                                                                                       |
+| -------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `local`  | Namespace ids from the backlog.                          | Nothing about items.                                                                                                                                    |
+| `hybrid` | Namespace ids; an item names its issue in `issue:`.      | What `intake`, `finish` and the follow-up list write, plus the [mirror](#mirror) when `[backlog] mirror = "github"`. `new --issue-body` opens an issue. |
+| `synced` | `GH<n>` for each new item, `n` being its issue's number. | The issue's labels and open state, kept in step with the item. Never its body.                                                                          |
+
+Unset, the mode is `local` for a project with no tracker (`[register] backend = "none"` or `"file"`) and `hybrid` for every other one, which is what drover did before the key existed.
+
+**Synced puts the issue first.**
+The issue is public text written for the tracker; the item may hold far more, and none of it is published.
+So a new item starts as a file holding the issue's text, and `drover new <kind> "<title>" --issue-body <file>` opens the issue, takes its number, and only then writes the item.
+A tracker that refuses leaves nothing written on either side.
+An issue somebody else filed comes in through `drover intake <n>`, which mints `GH<n>` and labels the issue without touching its body.
+
+**The issue follows the project's own forms.**
+Before opening an issue drover reads the repository's labels and its `.github/ISSUE_TEMPLATE` directory, live, with no copy kept anywhere.
+The template whose `labels` carry the item's kind is the one used.
+For an issue form, every field marked `required` must be answered by a `### <label>` heading with text under it, the way GitHub renders a submitted form, or the command refuses with exit 3 naming each missing one.
+The issue carries the template's labels the repository defines, the kind label, the severity label and, under synced, the `drover` membership and state labels.
+A kind label the repository lacks is refused: under synced it is the only place a reader of the tracker learns what kind of work an issue is.
+drover checks structure, not prose: the voice of the text is the writer's, and `[github] issue_guidance` (default `CONTRIBUTING.md`) names the file the agents text sends a writer to first.
+
+**What stays in step.**
+Under synced every write in the [mirror table](#mirror) that touches a label or the open state happens for `GH` items, and none that touches a body: `accept`, `run`, `finish` and the rest relabel and close, and `MIRROR DRIFT` and `UNMIRRORED` do not apply.
+`drover check` reports `UNLABELED` for a `GH` item whose issue lacks the `drover` label or its kind's label, and `drover intake <n>` run again on an intaken issue repairs its labels.
+Synced and `[backlog] mirror = "github"` are refused together at load, because the mirror rewrites the issue body with the item's requirements.
+
+**A `GH` id is public.**
+It resolves for anyone reading the tracker, so it may appear wherever `#340` may.
+A namespace id still resolves only against a backlog no clone carries.
+
+### Changing modes
+
+`drover migrate --to <mode>` moves a project between modes, and moving is an ordinary event rather than a one-time upgrade.
+It never writes `.drover.toml`, for the reason `drover config` has no `--write`: no TOML round-trip keeps the comments.
+It prints the config lines to paste, and `--apply` refuses until the loaded config already names the target mode and while any drover lease is held in the checkout.
+
+| Move                | What `--apply` does                                                                                                                                                                                                                                                                                                                                          |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| to `synced`         | Creates each namespace kind and severity label the repository lacks. Then, for each item `--adopt` names (`all`, or a comma list), renames an unmerged item that already names an issue to `GH<n>`, writes its `kind` key, appends a rename row to the ledger, rewrites every `deps:` line naming the old id, and labels the issue without writing its body. |
+| from `synced`       | Renames nothing. `GH` items keep their ids, and new items take namespace ids again.                                                                                                                                                                                                                                                                          |
+| `local` to `hybrid` | Nothing beyond the config.                                                                                                                                                                                                                                                                                                                                   |
+
+Adoption refuses an item, naming why, when it has merged (its history keeps its id), when a branch or pull request exists for it (the branch name renders from the id), and when it names no issue.
+An item with no issue keeps its namespace id.
+
+The rename row is `{"id": "B12", "renamed_to": "GH340", ...}`.
+The ledger reads every other row under the old id as the new one, so an item's runs and audits follow it, and any command given the old id answers for the new one and says so on stderr: `note: B12 is now GH340`.
+An `Owner: B12` line in a follow-up resolves the same way.
+
 ## Status table
 
 Each row is one item.
@@ -237,6 +295,9 @@ The leading glyph is its state:
 | `[ ]` | blocked     | A dependency has not merged; the note names which.                                                                                                                                                                                       |
 | `[?]` | scaffold    | The body still carries its stop marker. The note says which step is next: `scaffold · needs requirements` when no numbered requirement is written, `drafted · N reqs · drover accept <id>` when the list is written and waits on accept. |
 | `[!]` | broken      | The body will not parse.                                                                                                                                                                                                                 |
+
+Beside the id sits a one-letter severity cell, `C`, `H`, `M` or `L`, colored by rank and blank where the item declares no rank drover recognizes.
+It is in every row whatever [`[status] column`](configuration.md#status) shows, and is left out only when that column is the severity key, which would print the rank twice.
 
 The second column is a one-character gutter.
 `▸` marks the item whose branch is checked out, and the same item is named in a `▸ here:` line below the totals.
@@ -814,6 +875,7 @@ Every class it reports:
 | `MIRROR DRIFT`        | A mirrored issue's requirements, between its `drover:requirements` fences, differ from the item's numbered list, or the fences are gone. The file is the contract and drover never reads the issue back, so `drover accept <id>` rewrites the issue from the file.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `MIRROR STALE`        | A mirrored issue lags the backlog: its `drover:<state>` label is not the item's state, it is open though the item merged or closed though it has not, or GitHub does not record it blocked by a dep's issue. An unaccepted item's issue is compared too, on everything but its requirements. Each is a tracker write `accept`, `unaccept`, `split`, `run`, `drive`, `finish`, `mark-merged`, `unmark-merged` or `unshelve` reported it could not make, for the item or for one depending on it, or a change no command wrote through: `finish --no-tracker`, or a `deps:` line edited by hand. `drover accept <id>` writes them, or `drover unaccept <id>` for a scaffold.                                                                                                                                                                                         |
 | `MIRROR SHELVED`      | A body on the shelf names, in its `issue:` key, a mirrored issue that is still open or lacks the `drover:deferred` label: the tracker write `shelve` reported it could not make. Only the frontmatter is read, and a shelved body whose frontmatter will not parse is skipped. `drover unshelve <id>`, then `drover shelve <id>`, repeats the write.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `UNLABELED`           | Under `[github] mode = "synced"`, a `GH` item's issue lacks the `drover` label, so drover keeps none of its labels in step, or lacks the label of the item's kind. `drover intake <n>` run again relabels it without writing the body.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `NO DISPOSITION`      | An item the ledger records as merged names an issue on its `closes` key that nobody judged, so `finish` wrote nothing to the tracker and whoever filed it got silence. Record one with `drover resolve`; the issue itself is closed or commented only by a later `finish`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `UNREVIEWED MERGE`    | A merged item whose completion row lists commits after the head its latest passing review read: a fix made by hand after the review and merged through the forge, which no review read. `finish` lists them and records both heads; merges from the trunk and commits whose subject opens with `review:` are left out. Clear it by running `drover review <id>` on the merged head, then `drover audit <id> reviewed --head <sha>`: a reviewed or verified audit naming the merged head. An item finished before `finish` recorded heads is never reported.                                                                                                                                                                                                                                                                                                        |
 | `STALE CONFIG`        | `.drover.toml` does not declare a key `drover init` would write today, so the project is taking a default it never chose rather than one it decided. `drover config --diff` names each one at the value drover resolves it to, and reports the wider set this build reads besides. The comparison is on keys and never on text: a config carries hand-written comments recording why each value is what it is, and comparing the rendered text would report every project that wrote one. A `schema_version` this build does not read reaches here too, through the same inspection path `drover config` uses, because ordinary loading refuses it first: that report is the finding alone, and `check` says on a `stopped` line that the counts beside it are unread rather than zero. A key this build does not read never reaches here: it is an error at load. |
