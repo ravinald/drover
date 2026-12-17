@@ -41,7 +41,8 @@ func resetNewFlags(t *testing.T) {
 func TestContinuesNumbersTheSuccessorByTheIssue(t *testing.T) {
 	resetNewFlags(t)
 	dir := syncedProject(t)
-	_, log := stubTrackerGH(t)
+	bin, log := stubTrackerGH(t)
+	writeFile(t, filepath.Join(bin, "view-41.json"), `{"number":41,"state":"OPEN","labels":[{"name":"bug"}]}`)
 	writeFile(t, filepath.Join(dir, "work", "GH41-first.md"),
 		"---\ntitle: First\ndeps:\nkind: bug\nissue: 41\n---\n\nRequirements:\n\n1. Do it.\n")
 	markMerged(t, dir, "GH41")
@@ -65,6 +66,9 @@ func TestContinuesNumbersTheSuccessorByTheIssue(t *testing.T) {
 	}
 	if creates := callsTo(t, log, "issue create"); len(creates) != 0 {
 		t.Errorf("a successor opened an issue: %q", creates)
+	}
+	if edits := callsTo(t, log, "issue edit"); len(edits) == 0 || !strings.Contains(edits[0], "--add-label drover") {
+		t.Errorf("the successor left issue #41 without drover's labels: %q", edits)
 	}
 
 	var err error

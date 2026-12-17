@@ -301,6 +301,7 @@ Its body, report and ledger rows keep the history of the work that shipped.
 The issue is the old item's `issue` key, else the one issue its `closes` key names, else the one of several it recorded `partial`; several with none recorded `partial` is refused, naming the `drover resolve` that settles it.
 `drover show` prints `continues` on the new item and `continued by` on the old one.
 Under synced the new item is numbered by the issue as well: the first item on #450 is `GH450`, the next `GH450.1`.
+It also labels the issue as `intake` does: `drover`, its state label, and the kind and severity labels when the issue carries neither. The issue body is never written.
 No issue is opened, so `--issue-body` is refused beside it; an item that never merged is refused too, because its remaining work goes back to its own branch.
 
 **One item speaks for the issue.**

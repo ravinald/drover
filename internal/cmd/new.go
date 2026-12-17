@@ -9,6 +9,7 @@ import (
 
 	"github.com/ravinald/drover/internal/backlog"
 	"github.com/ravinald/drover/internal/config"
+	"github.com/ravinald/drover/internal/gh"
 	"github.com/ravinald/drover/internal/ledger"
 	"github.com/ravinald/drover/internal/sev"
 	"github.com/spf13/cobra"
@@ -203,6 +204,13 @@ which names where a different defect was found.`,
 		}
 		if prior != nil {
 			fmt.Printf("  continues %s, which the body now names; %s keeps its history\n\n", prior.ID.Bare(), prior.ID.Bare())
+			if s.cfg.Synced() && mintNum != 0 {
+				if issue, err := gh.View(s.labels(), mintNum); err != nil {
+					mirrorWarn("issue %s was not labeled: %v", s.issueRefTo(os.Stderr, mintNum), err)
+				} else {
+					s.adoptIssue(issue, kind, rank, stateScaffold)
+				}
+			}
 		}
 		for _, dir := range s.topDirs(body) {
 			fmt.Printf("  note: %s\n\n", dirNote(id.Bare(), dir))
