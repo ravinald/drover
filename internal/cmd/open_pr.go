@@ -406,6 +406,7 @@ history of one contract across two places.`,
 		} else {
 			fmt.Fprintf(os.Stdout, "%s: %s for %s (gh printed no number)\n", it.ID.Bare(), what, branch)
 		}
+		s.warnKnown(os.Stdout, it.ID.Bare())
 		return nil
 	},
 }

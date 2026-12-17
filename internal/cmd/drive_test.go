@@ -8947,8 +8947,9 @@ func TestARepeatRefusalParksForTheOperator(t *testing.T) {
 
 // liveCapPark leaves item 1 parked needs_decision at the cap at the end of a
 // round opened by opener's send-back, with the probe live check failing and
-// then, when passed is true, passing on the head the refused review read.
-func liveCapPark(t *testing.T, dir, opener string, passed bool) (branch, head string) {
+// then, when passed is true, passing on the head the refused review read. The
+// refused review's audit records known as the defects it left on the branch.
+func liveCapPark(t *testing.T, dir, opener string, passed bool, known ...string) (branch, head string) {
 	t.Helper()
 	s, err := open()
 	if err != nil {
@@ -8975,7 +8976,7 @@ func liveCapPark(t *testing.T, dir, opener string, passed bool) (branch, head st
 		{ID: "1", Stage: ledger.StageImplement, Runner: "impl", Date: "2026-12-16"},
 		{ID: "1", Stage: ledger.StageReview, Runner: "rev", Date: "2026-12-16"},
 		{ID: "1", Refused: ledger.RefusedCap, Findings: "reports/01.refused-1.md", Date: "2026-12-16"},
-		{ID: "1", Level: ledger.LevelVerified, CodeBy: "agent", Independent: true, Date: "2026-12-16"},
+		{ID: "1", Level: ledger.LevelVerified, CodeBy: "agent", Independent: true, Known: known, Date: "2026-12-16"},
 		{ID: "1", Pass: passNeedsDecision, Head: head, Date: "2026-12-16"},
 		{ID: "1", Park: passNeedsDecision, Date: "2026-12-16"},
 	}
@@ -9000,7 +9001,7 @@ func TestALivePassAnswersACapRefusalTheLiveFailureOpened(t *testing.T) {
 		ghLog := mergeProject(t)
 		dir, _ := forge(t, ghLog)
 		t.Setenv("DROVER_TEST_AUTO_MERGES", "1")
-		liveCapPark(t, dir, ledger.ChangesLive, true)
+		liveCapPark(t, dir, ledger.ChangesLive, true, "cache.go:88 drops the entry on a zero TTL")
 		since := ledgerLen(t)
 
 		var rows []DriveItem
@@ -9014,6 +9015,9 @@ func TestALivePassAnswersACapRefusalTheLiveFailureOpened(t *testing.T) {
 		}
 		if !strings.Contains(stderr, "live check probe passing on") {
 			t.Errorf("stderr does not name the live pass the item resumed from:\n%s", stderr)
+		}
+		if !strings.Contains(stderr, "1 known defect left on the branch by a review, merging knowingly:\n  2026-12-16  cache.go:88 drops the entry on a zero TTL") {
+			t.Errorf("the merge does not list the defect a review left on the branch:\n%s", stderr)
 		}
 	})
 	t.Run("the dry run names the resume", func(t *testing.T) {
@@ -9120,7 +9124,8 @@ func TestAReviewBriefCarriesTheDeltaAndWhatPassed(t *testing.T) {
 			"1 commit since, merges of the trunk left out:",
 			"close the reviewed gap (1 lines)",
 			"  fixed.txt",
-			"`REPORT-ONLY`, written in your audit note under its own heading",
+			"goes back only if a user would hit it in a case its requirement lists or plainly\nimplies",
+			"drover audit 1 <claimed|reviewed|verified> --code-by <who> [--reviewer <name>] --known",
 			"passed on " + shortSHA(head) + ", run by drive",
 			"live check probe passed on " + shortSHA(head),
 			"Do not run these again.",
@@ -9152,4 +9157,42 @@ func TestAReviewBriefCarriesTheDeltaAndWhatPassed(t *testing.T) {
 			}
 		}
 	})
+}
+
+// A defect a review leaves on the branch is recorded on the audit row and
+// listed by show, so it is not a sentence in a note nobody opens.
+func TestAuditKnownDefectsAreListedByShow(t *testing.T) {
+	mergeProject(t)
+	if err := execute(t, "audit", "1", "reviewed", "--code-by", "agent",
+		"--known", "cache.go:88 drops the entry on a zero TTL",
+		"--known", "list.go:12 sorts ties by insertion order", "traced R1"); err != nil {
+		t.Fatal(err)
+	}
+	out := capture(t, func() {
+		if err := execute(t, "show", "1"); err != nil {
+			t.Fatal(err)
+		}
+	})
+	for _, want := range []string{"known defects", "cache.go:88 drops the entry on a zero TTL", "list.go:12 sorts ties by insertion order"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("show is missing %q:\n%s", want, out)
+		}
+	}
+	js := capture(t, func() {
+		if err := execute(t, "show", "1", "--json"); err != nil {
+			t.Fatal(err)
+		}
+	})
+	var sh struct {
+		Known []ledger.KnownDefect `json:"known_defects"`
+	}
+	if err := json.Unmarshal([]byte(js), &sh); err != nil {
+		t.Fatalf("show --json: %v\n%s", err, js)
+	}
+	if len(sh.Known) != 2 || sh.Known[1].Text != "list.go:12 sorts ties by insertion order" {
+		t.Errorf("known_defects = %+v, want both defects in order", sh.Known)
+	}
+	if err := execute(t, "audit", "1", "reviewed", "--code-by", "agent", "--known", "  ", "note"); err == nil {
+		t.Error("audit accepted an empty --known")
+	}
 }

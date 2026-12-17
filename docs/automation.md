@@ -2161,6 +2161,7 @@ A dep's `state` is what drover found behind the id, and it is the field to read 
 Those are the same four unreadable states `check` reports as `MISSING DEP` and the prompt prints under deps it could not read.
 
 `continues` names the merged item a `new --continues` item carries the issue on from, and `continued_by` lists every item that carries this one's issue on; each is absent when empty.
+`known_defects` lists every defect an audit left on the branch with `audit --known`, oldest first, each as `{"date":"2026-12-17","text":"cache.go:88 drops the entry on a zero TTL"}`; it is absent when no audit recorded one.
 
 `splits` lists every split the item took part in, found by the line `split` writes into the new item's body: `from` is the item split, `into` the item it wrote, and `direction` is `--after` when `from` waits on `into` or `--before` when `into` waits on `from`.
 `direction` is read from the two deps lines, which are what `status` and `drive` obey; `recorded` is the direction the split wrote, and differs from `direction` once somebody reverses the deps by hand.
@@ -2611,6 +2612,9 @@ An agent that ran an item in a sandbox with no drover and no network records the
 {"id":"16","level":"claimed","code_by":"agent","date":"2026-07-14","note":"…"}
 {"id":"16","level":"reviewed","reviewer":"sam","code_by":"agent","independent":true,"date":"2026-07-15","note":"…"}
 ```
+
+An audit row may carry `known`, the defects that review left on the branch rather than send back, one string each: `"known":["cache.go:88 drops the entry on a zero TTL"]`.
+`drover audit <id> <level> --known "<defect>"` writes it, one flag per defect, and `show`, `open-pr` and `finish` list every one recorded for the item, since each merges knowingly.
 
 End each line with a newline.
 Before it appends, drover reads the file's last byte and writes a newline first when the last line has none, so a row written by `printf` or an editor that left it unterminated stays a row of its own.

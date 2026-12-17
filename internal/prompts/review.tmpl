@@ -339,13 +339,19 @@ Files they touched:
 --- end since ---
 
 Audit this delta. Trace every requirement as the level asks, but a request for
-changes carries findings in code these commits wrote or changed, and findings
-that would break something in use wherever they sit. A defect in code these
-commits did not touch is one the last review read and passed: it is
-`REPORT-ONLY`, written in your audit note under its own heading for the
-operator, and it costs no round. Sending the branch back over it starts a round
-about code nothing in this round changed, and rounds like that are where most
-of this loop's sessions have gone.
+changes carries findings in code these commits wrote or changed. A defect in
+code these commits did not touch is one the last review read and passed, and it
+goes back only if a user would hit it in a case its requirement lists or plainly
+implies: the requirement is false as written. Any other such defect, a case
+past the listed ones, an edge nobody specified, is left on the branch and
+recorded with the audit, one flag each, so it merges knowingly and the operator
+sees it at the merge:
+
+    drover audit {{ $.ID }} <claimed|reviewed|verified> --code-by <who> [--reviewer <name>] --known "<file:line: what breaks, in which case>" "<note>"
+
+Sending the branch back over one of those starts a round about code nothing in
+this round changed, and rounds like that are where most of this loop's sessions
+have gone.
 {{ end }}{{ end }}
 {{- if .Passed }}
 Already established on this head by drover itself, not claimed by a session:

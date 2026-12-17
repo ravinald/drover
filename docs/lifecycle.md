@@ -446,7 +446,9 @@ Each round's evidence is kept beside the saved reports as `<stem>-<slug>.changes
 The ledger's `changes` row is a digest, which separates a review repeating itself from one finding something new and says nothing about either round; the list says what the rounds were about.
 A review after an earlier one is also told what the branch gained since: the head the last review recorded and its result, each commit since with merges of the trunk left out, and the files those commits touched.
 Its request for changes carries findings in that delta and findings that would break something in use.
-A defect in code the delta did not touch is `REPORT-ONLY`, written in the audit note for you, because the last review read that code and passed it, and a round over it changes nothing the round under review did.
+A defect in code the delta did not touch is one the last review read and passed, and it goes back only if a user would hit it in a case its requirement lists or plainly implies, so the requirement is false as written.
+Any other such defect, a case past the listed ones or an edge nobody specified, stays on the branch: the reviewer records it with `drover audit <id> <level> --known "<file:line: what breaks, in which case>"`, and `show`, `open-pr` and `finish` (which drive runs at its merge) list it, so it merges knowingly and you decide at the merge whether it becomes follow-up work.
+A round over it would change nothing the round under review did.
 The brief lists what drover itself recorded passing on the head, the verify command (by the row's `verify_head`) and each live check, and tells the reviewer not to run them again.
 Beside the digest the row carries `reqs`, the requirement numbers the evidence's headings name, traced the way the `[operator]` refusal traces them.
 `drive` parks a pass as `repeating` on either rule: the last two `changes` rows carry the same digest, or both carry `still_open` and the two lists share a requirement.

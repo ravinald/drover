@@ -15,6 +15,7 @@ var (
 	auditCodeBy   string
 	auditReviewer string
 	auditHead     string
+	auditKnown    []string
 )
 
 var auditCmd = &cobra.Command{
@@ -51,6 +52,11 @@ The most recent row wins, not the strongest, so a level can be corrected in
 either direction. The note is the value: name what you re-checked and what you
 found, not that you looked.
 
+--known records a defect the review left on the branch: one in code an earlier
+review read and passed, outside the cases its requirement lists or plainly
+implies, which a re-review notes rather than sends back. Each merges knowingly,
+so show, open-pr and finish list it. Give one flag per defect.
+
 --head names the commit the audit read. Standing on the item's branch, the row
 records that branch's head without it. A merged item whose completion row lists
 commits no review read (check's UNREVIEWED MERGE) clears once a reviewed or
@@ -61,6 +67,7 @@ so name it: drover audit <id> reviewed --head <sha> ...`,
   drover audit B1 verified --code-by agent "R1-R4 traced to shipped code, verify command re-run"
   drover audit B1 verified --code-by agent,dana --reviewer sam "R1-R4 traced by hand"
   drover audit B1 reviewed --code-by sam --head 1a2b3c4 "read the hand fix merged after the last review"
+  drover audit B1 verified --code-by agent --known "cache.go:88 drops the entry on a zero TTL" "R1-R4 traced"
 
   verified exits 3 when the grader matches a --code-by entry, and names it. If
   you ran the item and are now reviewing it, the honest level is claimed or
@@ -118,8 +125,15 @@ so name it: drover audit <id> reviewed --head <sha> ...`,
 		if entry == "" {
 			warnSameRunner(errOut, id, reviewer, prev)
 		}
+		var known []string
+		for _, k := range auditKnown {
+			if k = strings.TrimSpace(k); k == "" {
+				return Refusal{fmt.Errorf("--known is empty: name the file and line, what breaks, and in which case")}
+			}
+			known = append(known, k)
+		}
 		row := ledger.Row{ID: id, Level: level, Reviewer: reviewer, CodeBy: strings.Join(codeBy, ","),
-			Independent: entry == "", Head: head, Date: ledger.Today(), Note: note}
+			Independent: entry == "", Head: head, Date: ledger.Today(), Note: note, Known: known}
 		if err := s.record(row); err != nil {
 			return err
 		}
@@ -220,5 +234,7 @@ func init() {
 		"who looked, as the operator attributes it: a person or a runner. Omitted records nobody, never a default")
 	auditCmd.Flags().StringVar(&auditHead, "head", "",
 		"the commit the audit read; defaults to the branch head when standing on the item's branch")
+	auditCmd.Flags().StringArrayVar(&auditKnown, "known", nil,
+		"a defect left on the branch rather than sent back: file:line, what breaks, in which case (repeatable)")
 	root.AddCommand(auditCmd)
 }
