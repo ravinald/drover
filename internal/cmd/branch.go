@@ -3,11 +3,13 @@ package cmd
 import (
 	"fmt"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/ravinald/drover/internal/backlog"
 	"github.com/ravinald/drover/internal/gitcmd"
+	"github.com/ravinald/drover/internal/ledger"
 	"github.com/ravinald/drover/internal/prompts"
 )
 
@@ -161,6 +163,92 @@ func (s *session) recentCommits(branch string) ([]prompts.Commit, string) {
 		return nil, fmt.Sprintf("%s has no commits past %s", branch, trunk)
 	}
 	return commits, ""
+}
+
+// sinceReview is what branch gained after the head the last review of id
+// recorded: the commits since, trunk merges left out, and the files they
+// touched. Empty when no review recorded a head, which is every first review.
+func (s *session) sinceReview(id, branch string) prompts.SinceReview {
+	var last ledger.Row
+	for _, r := range s.ledger.Rows {
+		if r.ID == id && r.Pass != "" && r.Head != "" {
+			last = r
+		}
+	}
+	if last.Head == "" {
+		return prompts.SinceReview{}
+	}
+	since := prompts.SinceReview{Head: shortSHA(last.Head), Date: last.Date, Result: last.Pass}
+	root := s.cfg.Root
+	switch {
+	case !s.cfg.Git.On():
+		since.Unavailable = "[git] enabled is false, so drover did not ask git"
+		return since
+	case branch == "":
+		since.Unavailable = "this item renders no branch name"
+		return since
+	}
+	if err := gitcmd.Command(root, "merge-base", "--is-ancestor", last.Head, branch).Run(); err != nil {
+		since.Unavailable = fmt.Sprintf("%s does not contain %s, so its history was rewritten after that review or the commit is gone", branch, since.Head)
+		return since
+	}
+	// The NUL ahead of each record keeps a subject from ever reading as a
+	// numstat line, and the tab splits the abbreviation from the subject.
+	args := append([]string{"log", "--no-merges", "--reverse", "--format=%x00%h%x09%s", "--numstat",
+		branch, "^" + last.Head, "--not"}, trunkRefs(root, s.trunk())...)
+	out, err := gitcmd.Command(root, append(args, "--")...).Output()
+	if err != nil {
+		since.Unavailable = "git could not read this tree"
+		return since
+	}
+	seen := map[string]bool{}
+	for _, rec := range strings.Split(string(out), "\x00") {
+		lines := strings.Split(strings.TrimSpace(rec), "\n")
+		if lines[0] == "" {
+			continue
+		}
+		abbrev, subject, _ := strings.Cut(lines[0], "\t")
+		c := prompts.Commit{Abbrev: abbrev, Subject: subject}
+		for _, l := range lines[1:] {
+			f := strings.Fields(l)
+			if len(f) < 3 {
+				continue
+			}
+			c.Lines += atoiOr0(f[0]) + atoiOr0(f[1])
+			if path := f[len(f)-1]; !seen[path] {
+				seen[path] = true
+				since.Files = append(since.Files, path)
+			}
+		}
+		since.Commits = append(since.Commits, c)
+	}
+	sort.Strings(since.Files)
+	return since
+}
+
+// passedOn is what drover itself recorded passing on branch's current head,
+// as the sentences the review brief lists. A session's own test runs are not
+// here: they are its self-report, which the brief hands over as a claim.
+func (s *session) passedOn(id, branch, verify string) []string {
+	if !s.cfg.Git.On() || branch == "" {
+		return nil
+	}
+	tip, err := revParse(s.cfg.Root, branch)
+	if err != nil {
+		return nil
+	}
+	var passed []string
+	if verify != "" && s.ledger.VerifyPassed(id, tip) {
+		passed = append(passed, fmt.Sprintf("the verify command (%s) passed on %s, run by drive", verify, shortSHA(tip)))
+	}
+	checks := map[string]bool{}
+	for _, r := range s.ledger.Rows {
+		if r.ID == id && r.Live != nil && r.Live.Exit == 0 && !checks[r.Live.Check] && s.ledger.LivePassed(id, r.Live.Check, tip) {
+			checks[r.Live.Check] = true
+			passed = append(passed, fmt.Sprintf("live check %s passed on %s", r.Live.Check, shortSHA(tip)))
+		}
+	}
+	return passed
 }
 
 func atoiOr0(s string) int {

@@ -974,3 +974,48 @@ func TestRenameCycleEnds(t *testing.T) {
 		t.Fatal("a renamed id reported unmoved")
 	}
 }
+
+// A cap refusal at the end of a round a live failure opened is answered by that
+// check passing on the head the refused review read, and by nothing else.
+func TestLiveAnsweredRefusal(t *testing.T) {
+	const head = "80eff84eed9b0000"
+	round := func(opener string) []Row {
+		return []Row{
+			{ID: "1", Stage: StageImplement},
+			{ID: "1", Live: &LiveRun{Check: "probe", Head: head, Exit: 1}},
+			{ID: "1", Changes: "the probe failed", ChangesSource: opener},
+			{ID: "1", Stage: StageImplement},
+			{ID: "1", Stage: StageReview},
+			{ID: "1", Refused: RefusedCap, Findings: "reports/01.refused-1.md"},
+			{ID: "1", Level: LevelVerified, CodeBy: "agent", Independent: true},
+			{ID: "1", Pass: "needs_decision", Head: head},
+			{ID: "1", Park: "needs_decision"},
+		}
+	}
+	pass := Row{ID: "1", Live: &LiveRun{Check: "probe", Head: head[:12], Exit: 0}}
+	for _, tc := range []struct {
+		name string
+		rows []Row
+		want bool
+	}{
+		{"a live pass on the reviewed head answers it", append(round(ChangesLive), pass), true},
+		{"no live pass since the refusal", round(ChangesLive), false},
+		{"a review opened the round", append(round(ChangesReview), pass), false},
+		{"the pass is on another head", append(round(ChangesLive), Row{ID: "1", Live: &LiveRun{Check: "probe", Head: "1234567890ab", Exit: 0}}), false},
+		{"another check passed", append(round(ChangesLive), Row{ID: "1", Live: &LiveRun{Check: "other", Head: head, Exit: 0}}), false},
+		{"a launch after the pass takes it back", append(round(ChangesLive), pass, Row{ID: "1", Stage: StageReview}), false},
+		{"a pass before the refusal is not an answer", append(append(round(ChangesLive)[:5], pass), round(ChangesLive)[5:]...), false},
+		{"another item's pass", append(round(ChangesLive), Row{ID: "2", Live: &LiveRun{Check: "probe", Head: head, Exit: 0}}), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			l := &Ledger{Rows: tc.rows}
+			run, ok := l.LiveAnsweredRefusal("1")
+			if ok != tc.want {
+				t.Fatalf("LiveAnsweredRefusal = %+v, %v; want %v", run, ok, tc.want)
+			}
+			if ok && (run.Check != "probe" || run.Exit != 0) {
+				t.Errorf("answer = %+v, want the passing probe run", run)
+			}
+		})
+	}
+}

@@ -55,10 +55,12 @@ type session struct {
 	zone *time.Location
 	// window is a --window for this one call, zero for defaultWindow.
 	window int
-	// verifyID and gateMS are a [verify] run's wall time waiting for the next row
-	// drive writes for that item, which carries it as verify_ms.
-	verifyID string
-	verifyMS int64
+	// verifyID, verifyMS and verifyHead are a [verify] run's wall time, and the
+	// commit it passed on when it passed, waiting for the next row drive writes
+	// for that item, which carries them as verify_ms and verify_head.
+	verifyID   string
+	verifyMS   int64
+	verifyHead string
 	// conflict is the trunk merge drive left conflicted in the worktree before
 	// the round in hand, nil when the round started clean. The round's prompt,
 	// its implement stage row and its review all read it.
@@ -164,8 +166,8 @@ func (s *session) record(row ledger.Row) error {
 // A row for any other item leaves it waiting.
 func (s *session) verifyStamp(row ledger.Row) ledger.Row {
 	if s.verifyID != "" && row.ID == s.verifyID && row.VerifyMS == 0 {
-		row.VerifyMS = s.verifyMS
-		s.verifyID, s.verifyMS = "", 0
+		row.VerifyMS, row.VerifyHead = s.verifyMS, s.verifyHead
+		s.verifyID, s.verifyMS, s.verifyHead = "", 0, ""
 	}
 	return row
 }

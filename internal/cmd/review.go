@@ -179,7 +179,7 @@ func (s *session) reviewFollowUp(it backlog.Item, name string, before ledger.Cou
 		return "", followUp{"the ledger could not be read back after the review: " + err.Error(), "drover show " + id}
 	}
 	p := pass{before: before, after: s.ledger.Counts(id), res: oc.Result, logged: oc.Logged,
-		events: oc.Events, known: oc.Known, cap: s.cfg.Review.MaxReviewRounds}
+		events: oc.Events, known: oc.Known, cap: s.cfg.Review.MaxReviewRounds, liveOpened: s.openedByLive(id)}
 	p.readBody(it.Path)
 	token := passResult(p)
 	if token == passRepeating {
@@ -252,6 +252,8 @@ func (s *session) reviewData(it backlog.Item) (prompts.Data, error) {
 	// brief instructing `drover request-changes` beside a command that will refuse is the
 	// tool arguing with itself.
 	d.Recent.Commits, d.Recent.Unavailable = s.recentCommits(d.Branch)
+	d.SinceReview = s.sinceReview(it.ID.Bare(), d.Branch)
+	d.Passed = s.passedOn(it.ID.Bare(), d.Branch, d.VerifyCommand)
 	d.Modified, d.Unnamed, d.ScopeUnavailable = s.scopeOfDiff(d.Branch, it.Body)
 	d.MaxReviewRounds = s.cfg.Review.MaxReviewRounds
 	d.Capped = d.MaxReviewRounds > 0 && s.ledger.Counts(it.ID.Bare()).Rounds >= d.MaxReviewRounds

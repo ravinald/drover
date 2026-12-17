@@ -346,6 +346,16 @@ type Row struct {
 	// those rows, and a second row per run would double what the ledger holds
 	// about each catch-up.
 	VerifyMS int64 `json:"verify_ms,omitempty"`
+	// VerifyHead rides beside VerifyMS when that run exited 0: the commit the
+	// verify command passed on. VerifyMS alone records that a run happened and
+	// how long it took, not its result, and a review brief that tells the
+	// reviewer what already passed needs the result and the tree.
+	VerifyHead string `json:"verify_head,omitempty"`
+	// Known rides on an audit row: defects the review found in code an earlier
+	// review had already read and passed, which it left on the branch rather
+	// than send it back over. Each is a defect that merges knowingly, so show,
+	// open-pr and finish print them where the operator decides what follows.
+	Known []string `json:"known,omitempty"`
 	// RenamedTo is the rename shape: the item ID names now lives under this id.
 	// `drover migrate` writes it when it moves an item into a new numbering, so
 	// every row recorded under the old id still answers for the item. Load
@@ -1853,6 +1863,89 @@ func (l *Ledger) LivePassed(id, check, head string) bool {
 		}
 	}
 	return false
+}
+
+// KnownDefect is one defect an audit recorded as left on the branch.
+type KnownDefect struct {
+	Date string `json:"date"`
+	Text string `json:"text"`
+}
+
+// KnownDefects is every defect an audit of id recorded with --known, oldest
+// first. None is ever taken back: a later review that finds one fixed says so
+// in its note, and the list stays a record of what was shipped knowingly.
+func (l *Ledger) KnownDefects(id string) []KnownDefect {
+	var out []KnownDefect
+	for _, r := range l.Rows {
+		if r.ID != id || r.Level == "" {
+			continue
+		}
+		for _, k := range r.Known {
+			out = append(out, KnownDefect{Date: r.Date, Text: k})
+		}
+	}
+	return out
+}
+
+// VerifyPassed reports whether drive recorded the verify command passing on
+// head for id.
+func (l *Ledger) VerifyPassed(id, head string) bool {
+	for _, r := range l.Rows {
+		if r.ID == id && sameHead(r.VerifyHead, head) {
+			return true
+		}
+	}
+	return false
+}
+
+// LiveAnsweredRefusal reports the passing live run that answers a cap refusal
+// on id: the review the refusal ended was opened by a live send-back, and since
+// the refusal the check that failed exited 0 on the head that review read. A
+// launch, a send-back or another refusal after the refusal takes the answer
+// back, since each one moves the item past the review the evidence answered.
+//
+// Only a live opener qualifies. A review that refused over code it read asked
+// for a code change or an operator's decision; a live pass says nothing about
+// either, and reading it as an answer would merge past real findings.
+func (l *Ledger) LiveAnsweredRefusal(id string) (LiveRun, bool) {
+	var (
+		opener, failed  string
+		refused         bool
+		openedBy, check string
+		reviewed        string
+		answer          *LiveRun
+	)
+	for _, r := range l.Rows {
+		if r.ID != id {
+			continue
+		}
+		switch {
+		case r.Refused != "":
+			refused, openedBy, check, reviewed, answer = true, opener, failed, "", nil
+		case r.Stage != "", r.Changes != "":
+			refused, answer = false, nil
+		}
+		if r.Changes != "" {
+			opener = r.ChangesSource
+		}
+		if r.Live != nil && r.Live.Exit != 0 {
+			failed = r.Live.Check
+		}
+		if !refused {
+			continue
+		}
+		if r.Pass != "" {
+			reviewed = r.Head
+		}
+		if r.Live != nil && r.Live.Exit == 0 && r.Live.Check == check && sameHead(r.Live.Head, reviewed) {
+			run := *r.Live
+			answer = &run
+		}
+	}
+	if !refused || openedBy != ChangesLive || answer == nil {
+		return LiveRun{}, false
+	}
+	return *answer, true
 }
 
 // sameHead reports whether a and b name one commit, either abbreviated to git's

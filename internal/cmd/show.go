@@ -3,6 +3,7 @@ package cmd
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"slices"
 	"sort"
@@ -209,6 +210,9 @@ type Show struct {
 	// current; the ones before it are how the assessment moved, which a single
 	// level cannot show.
 	Audits []ledger.Row `json:"audits,omitempty"`
+	// KnownDefects is every defect an audit left on the branch with --known,
+	// oldest first: what this item merges, or merged, knowingly.
+	KnownDefects []ledger.KnownDefect `json:"known_defects,omitempty"`
 	// Dispositions is what the item's closes key has been judged to be, plus a
 	// row per issue nobody has judged yet. Ledger-only: show reaches no tracker,
 	// so these carry no issue title and no tracker state.
@@ -459,6 +463,7 @@ the same text as body.`,
 				sh.Audits = append(sh.Audits, r)
 			}
 		}
+		sh.KnownDefects = s.ledger.KnownDefects(id)
 		if p := s.reportPath(it); fileExists(p) {
 			sh.Report = rel(s.cfg.Root, p)
 		}
@@ -661,6 +666,12 @@ func (sh Show) print(cfg *config.Config) {
 	} else {
 		fmt.Printf("    (no audit level — nobody has recorded a look)\n")
 	}
+	if len(sh.KnownDefects) > 0 {
+		fmt.Printf("\n  known defects  left on the branch by a review, so they merge knowingly\n")
+		for _, k := range sh.KnownDefects {
+			fmt.Printf("    %s  %s\n", sgr(k.Date, pal.Muted, tint), k.Text)
+		}
+	}
 
 	if len(sh.Dispositions) > 0 {
 		fmt.Printf("\n  dispositions\n")
@@ -804,4 +815,20 @@ func init() {
 	showCmd.Flags().BoolVar(&showNoTracker, "no-tracker", false,
 		"ask the forge nothing: the pull request reads unknown unless the ledger answers, and follow-ups are omitted")
 	root.AddCommand(showCmd)
+}
+
+// warnKnown lists the defects a review left on id's branch, for a command at
+// the point where the branch merges or has merged: that is when the operator
+// decides whether each becomes follow-up work, and the audit note that would
+// otherwise hold them is read by nobody at that moment.
+func (s *session) warnKnown(w io.Writer, id string) {
+	known := s.ledger.KnownDefects(id)
+	if len(known) == 0 {
+		return
+	}
+	fmt.Fprintf(w, "%s: %d known %s left on the branch by a review, merging knowingly:\n",
+		id, len(known), plural(len(known), "defect", "defects"))
+	for _, k := range known {
+		fmt.Fprintf(w, "  %s  %s\n", k.Date, k.Text)
+	}
 }

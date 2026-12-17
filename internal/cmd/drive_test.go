@@ -4804,6 +4804,19 @@ func TestAParkedItemWhoseLaterReviewPassedResumesAtTheMerge(t *testing.T) {
 		if b, err := os.ReadFile(filepath.Join(dir, "check.log")); err != nil || !strings.Contains(string(b), "default") {
 			t.Errorf("the verify command did not run on the merged tree (%v):\n%s", err, b)
 		}
+		l, err := ledger.Load("ledger.jsonl")
+		if err != nil {
+			t.Fatal(err)
+		}
+		passedOn := ""
+		for _, r := range l.Rows[since:] {
+			if r.ID == "1" && r.VerifyHead != "" {
+				passedOn = r.VerifyHead
+			}
+		}
+		if passedOn == "" {
+			t.Error("the catch-up's passing verify recorded no verify_head")
+		}
 		if impl, rev := launchesOf(t, since); impl != 0 || rev != 0 {
 			t.Errorf("the drive wrote %d implement and %d review stage rows, want none", impl, rev)
 		}
@@ -8929,5 +8942,257 @@ func TestARepeatRefusalParksForTheOperator(t *testing.T) {
 		if !strings.Contains(next, want) {
 			t.Errorf("next step lacks %q: %s", want, next)
 		}
+	}
+}
+
+// liveCapPark leaves item 1 parked needs_decision at the cap at the end of a
+// round opened by opener's send-back, with the probe live check failing and
+// then, when passed is true, passing on the head the refused review read. The
+// refused review's audit records known as the defects it left on the branch.
+func liveCapPark(t *testing.T, dir, opener string, passed bool, known ...string) (branch, head string) {
+	t.Helper()
+	s, err := open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	it, err := s.item("1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if branch, err = s.branchFor(it); err != nil {
+		t.Fatal(err)
+	}
+	git(t, dir, "checkout", "-q", "-b", branch)
+	write(t, filepath.Join(dir, "implemented.txt"), "work\n")
+	git(t, dir, "add", "implemented.txt")
+	git(t, dir, "commit", "-q", "-m", "the run did something")
+	git(t, dir, "push", "-q", "-u", "origin", branch)
+	head = strings.TrimSpace(git(t, dir, "rev-parse", "HEAD"))
+	git(t, dir, "checkout", "-q", "main")
+	rows := []ledger.Row{
+		{ID: "1", Stage: ledger.StageImplement, Runner: "impl", Date: "2026-12-16"},
+		{ID: "1", Live: &ledger.LiveRun{Check: "probe", Head: head, Exit: 1}, Date: "2026-12-16"},
+		{ID: "1", Changes: "the probe failed", ChangesSource: opener, Date: "2026-12-16"},
+		{ID: "1", Stage: ledger.StageImplement, Runner: "impl", Date: "2026-12-16"},
+		{ID: "1", Stage: ledger.StageReview, Runner: "rev", Date: "2026-12-16"},
+		{ID: "1", Refused: ledger.RefusedCap, Findings: "reports/01.refused-1.md", Date: "2026-12-16"},
+		{ID: "1", Level: ledger.LevelVerified, CodeBy: "agent", Independent: true, Known: known, Date: "2026-12-16"},
+		{ID: "1", Pass: passNeedsDecision, Head: head, Date: "2026-12-16"},
+		{ID: "1", Park: passNeedsDecision, Date: "2026-12-16"},
+	}
+	if passed {
+		rows = append(rows, ledger.Row{ID: "1", Live: &ledger.LiveRun{Check: "probe", Head: head, Exit: 0}, Date: "2026-12-16"})
+	}
+	for _, r := range rows {
+		if err := ledger.Append(filepath.Join(dir, "ledger.jsonl"), r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return branch, head
+}
+
+// A review the cap refused after a live failure wanted the check to pass, which
+// no session can make happen. The operator's passing `drover live` on the head
+// it read answers it, and the next drive goes to the merge without launching a
+// session. A commit after that pass, or a round a review opened, keeps today's
+// behavior: a review looks first, or the park stands.
+func TestALivePassAnswersACapRefusalTheLiveFailureOpened(t *testing.T) {
+	t.Run("merges with no session", func(t *testing.T) {
+		ghLog := mergeProject(t)
+		dir, _ := forge(t, ghLog)
+		t.Setenv("DROVER_TEST_AUTO_MERGES", "1")
+		liveCapPark(t, dir, ledger.ChangesLive, true, "cache.go:88 drops the entry on a zero TTL")
+		since := ledgerLen(t)
+
+		var rows []DriveItem
+		stderr := captureErr(t, func() { rows = driveAll(t, "1") })
+		got := rows[0]
+		if !got.Merged || !got.Finished {
+			t.Fatalf("item 1 is %q merged=%v finished=%v (%s), want merged and finished", got.Outcome, got.Merged, got.Finished, got.Reason)
+		}
+		if impl, rev := launchesOf(t, since); impl != 0 || rev != 0 {
+			t.Errorf("the drive wrote %d implement and %d review stage rows, want none", impl, rev)
+		}
+		if !strings.Contains(stderr, "live check probe passing on") {
+			t.Errorf("stderr does not name the live pass the item resumed from:\n%s", stderr)
+		}
+		if !strings.Contains(stderr, "1 known defect left on the branch by a review, merging knowingly:\n  2026-12-16  cache.go:88 drops the entry on a zero TTL") {
+			t.Errorf("the merge does not list the defect a review left on the branch:\n%s", stderr)
+		}
+	})
+	t.Run("the dry run names the resume", func(t *testing.T) {
+		ghLog := mergeProject(t)
+		dir, _ := forge(t, ghLog)
+		liveCapPark(t, dir, ledger.ChangesLive, true)
+		if out := dryRun(t, "1"); !strings.Contains(out, "resumes at the merge path from live check probe passing on") {
+			t.Errorf("the dry run does not name the resume:\n%s", out)
+		}
+	})
+	t.Run("a commit after the pass is reviewed first", func(t *testing.T) {
+		ghLog := mergeProject(t)
+		dir, _ := forge(t, ghLog)
+		branch, _ := liveCapPark(t, dir, ledger.ChangesLive, true)
+		git(t, dir, "checkout", "-q", branch)
+		write(t, filepath.Join(dir, "later.txt"), "nobody read this\n")
+		git(t, dir, "add", "later.txt")
+		git(t, dir, "commit", "-q", "-m", "a commit after the review")
+		git(t, dir, "push", "-q", "origin", branch)
+		git(t, dir, "checkout", "-q", "main")
+		if out := dryRun(t, "1"); strings.Contains(out, "resumes at the merge path") {
+			t.Errorf("a branch with a commit nobody reviewed resumes at the merge path:\n%s", out)
+		}
+	})
+	t.Run("a review-opened refusal is not answered by a live pass", func(t *testing.T) {
+		ghLog := mergeProject(t)
+		dir, _ := forge(t, ghLog)
+		liveCapPark(t, dir, ledger.ChangesReview, true)
+		if out := dryRun(t, "1"); strings.Contains(out, "resumes at the merge path") {
+			t.Errorf("a live pass cleared a refusal a review opened:\n%s", out)
+		}
+		s, err := open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := s.capRefusalStands("1"); !ok {
+			t.Error("the cap refusal no longer stands after a live pass on a review-opened round")
+		}
+	})
+	t.Run("the park names drover live as a way out", func(t *testing.T) {
+		next := capDecisionNext("1", "reports/01.refused-1.md", true)
+		if !strings.Contains(next, "drover live 1 if they ask only for the live check to pass") {
+			t.Errorf("the cap's options after a live-opened round do not name drover live: %s", next)
+		}
+		if strings.Contains(capDecisionNext("1", "reports/01.refused-1.md", false), "drover live") {
+			t.Error("the cap's options name drover live for a round a review opened")
+		}
+	})
+}
+
+// A review after a send-back is told what the branch gained since the last
+// review read it, and to keep its request for changes to that delta. What
+// drover recorded passing on the head is listed so the reviewer does not run it
+// again. A first review gets neither section.
+func TestAReviewBriefCarriesTheDeltaAndWhatPassed(t *testing.T) {
+	brief := func(t *testing.T) string {
+		t.Helper()
+		s, err := open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		it, err := s.item("1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		d, err := s.reviewData(it)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return renderBrief(t, "review", prompts.ReviewTemplate(), d)
+	}
+	commit := func(t *testing.T, dir, branch, file, msg string) string {
+		t.Helper()
+		git(t, dir, "checkout", "-q", branch)
+		write(t, filepath.Join(dir, file), msg+"\n")
+		git(t, dir, "add", file)
+		git(t, dir, "commit", "-q", "-m", msg)
+		git(t, dir, "push", "-q", "origin", branch)
+		head := strings.TrimSpace(git(t, dir, "rev-parse", "HEAD"))
+		git(t, dir, "checkout", "-q", "main")
+		return head
+	}
+	appendRows := func(t *testing.T, dir string, rows ...ledger.Row) {
+		t.Helper()
+		for _, r := range rows {
+			if err := ledger.Append(filepath.Join(dir, "ledger.jsonl"), r); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+
+	t.Run("after a send-back", func(t *testing.T) {
+		ghLog := mergeProject(t)
+		dir, _ := forge(t, ghLog)
+		branch, reviewed := liveCapPark(t, dir, ledger.ChangesReview, false)
+		head := commit(t, dir, branch, "fixed.txt", "close the reviewed gap")
+		appendRows(t, dir,
+			ledger.Row{ID: "1", Branch: branch, Head: head, VerifyMS: 1000, VerifyHead: head, Date: "2026-12-17"},
+			ledger.Row{ID: "1", Live: &ledger.LiveRun{Check: "probe", Head: head, Exit: 0}, Date: "2026-12-17"},
+		)
+		out := brief(t)
+		for _, want := range []string{
+			"The review of 2026-12-16 read " + shortSHA(reviewed) + " and recorded needs_decision.",
+			"1 commit since, merges of the trunk left out:",
+			"close the reviewed gap (1 lines)",
+			"  fixed.txt",
+			"goes back only if a user would hit it in a case its requirement lists or plainly\nimplies",
+			"drover audit 1 <claimed|reviewed|verified> --code-by <who> [--reviewer <name>] --known",
+			"passed on " + shortSHA(head) + ", run by drive",
+			"live check probe passed on " + shortSHA(head),
+			"Do not run these again.",
+		} {
+			if !strings.Contains(out, want) {
+				t.Errorf("the brief is missing %q:\n%s", want, out)
+			}
+		}
+		if strings.Contains(out, "  implemented.txt") {
+			t.Errorf("the delta lists a file the last review already read:\n%s", out)
+		}
+	})
+	t.Run("a failed verify is not listed as passed", func(t *testing.T) {
+		ghLog := mergeProject(t)
+		dir, _ := forge(t, ghLog)
+		branch, _ := liveCapPark(t, dir, ledger.ChangesReview, false)
+		head := commit(t, dir, branch, "fixed.txt", "close the reviewed gap")
+		appendRows(t, dir, ledger.Row{ID: "1", Branch: branch, Head: head, VerifyMS: 1000, Date: "2026-12-17"})
+		if out := brief(t); strings.Contains(out, "Already established on this head") {
+			t.Errorf("a verify run with no passing head reads as passed:\n%s", out)
+		}
+	})
+	t.Run("a first review", func(t *testing.T) {
+		mergeProject(t)
+		out := brief(t)
+		for _, absent := range []string{"--- since the last review ---", "Already established on this head"} {
+			if strings.Contains(out, absent) {
+				t.Errorf("a first review's brief carries %q:\n%s", absent, out)
+			}
+		}
+	})
+}
+
+// A defect a review leaves on the branch is recorded on the audit row and
+// listed by show, so it is not a sentence in a note nobody opens.
+func TestAuditKnownDefectsAreListedByShow(t *testing.T) {
+	mergeProject(t)
+	if err := execute(t, "audit", "1", "reviewed", "--code-by", "agent",
+		"--known", "cache.go:88 drops the entry on a zero TTL",
+		"--known", "list.go:12 sorts ties by insertion order", "traced R1"); err != nil {
+		t.Fatal(err)
+	}
+	out := capture(t, func() {
+		if err := execute(t, "show", "1"); err != nil {
+			t.Fatal(err)
+		}
+	})
+	for _, want := range []string{"known defects", "cache.go:88 drops the entry on a zero TTL", "list.go:12 sorts ties by insertion order"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("show is missing %q:\n%s", want, out)
+		}
+	}
+	js := capture(t, func() {
+		if err := execute(t, "show", "1", "--json"); err != nil {
+			t.Fatal(err)
+		}
+	})
+	var sh struct {
+		Known []ledger.KnownDefect `json:"known_defects"`
+	}
+	if err := json.Unmarshal([]byte(js), &sh); err != nil {
+		t.Fatalf("show --json: %v\n%s", err, js)
+	}
+	if len(sh.Known) != 2 || sh.Known[1].Text != "list.go:12 sorts ties by insertion order" {
+		t.Errorf("known_defects = %+v, want both defects in order", sh.Known)
+	}
+	if err := execute(t, "audit", "1", "reviewed", "--code-by", "agent", "--known", "  ", "note"); err == nil {
+		t.Error("audit accepted an empty --known")
 	}
 }
