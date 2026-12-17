@@ -1776,7 +1776,7 @@ func TestTheBodyNamesTheGateKeyAndNotItsArgv(t *testing.T) {
 			t.Errorf("the body carries %q, which closes an issue no reviewer judged:\n%s", kw, withIssues)
 		}
 	}
-	if !strings.Contains(withIssues, "#12, #14") {
+	if !strings.Contains(withIssues, "\nRefs #12\nRefs #14\n") {
 		t.Errorf("the body does not reference the issues the item claims:\n%s", withIssues)
 	}
 }

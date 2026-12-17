@@ -1187,19 +1187,33 @@ A line naming a placeholder the ledger cannot fill is left out rather than writt
 `[git]` is whether there is a work tree at all; `[github]` is whether there is an issue tracker.
 A project can have either without the other.
 
-| Key               | Default           | Meaning                                                                                                                                                                             |
-| ----------------- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `repo`            | inferred          | `owner/name`. Set it when the config does not live in the work tree.                                                                                                                |
-| `follow_up_label` | `follow-up`       | **Membership.** An issue carrying it is a follow-up; the query asks for it server-side, so nothing else in the tracker is read.                                                     |
-| `severity_prefix` | `severity:`       | Label prefix carrying severity as a spelled-out word: `severity:critical`, `severity:high`, `severity:medium`, `severity:low`.                                                      |
-| `page_limit`      | `300`             | Issues read in one call. Hitting it is reported, never silent.                                                                                                                      |
-| `pr_title`        | `{{ .Title }}`    | Template for a pull request's title, over the same data as `[run] branch`. Write `{{ .ID }}: {{ .Title }}` to put the id back.                                                      |
-| `mode`            | derived           | `local`, `hybrid`, or `synced`: how work is numbered against the tracker. Unset is `local` without a tracker and `hybrid` with one. See [Tracker modes](concepts.md#tracker-modes). |
-| `issue_guidance`  | `CONTRIBUTING.md` | The file a session writing issue text reads first, relative to the root. Unset names `CONTRIBUTING.md` when the project has one.                                                    |
+| Key               | Default           | Meaning                                                                                                                                                                                                                                     |
+| ----------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `repo`            | inferred          | `owner/name`. Set it when the config does not live in the work tree.                                                                                                                                                                        |
+| `follow_up_label` | `follow-up`       | **Membership.** An issue carrying it is a follow-up; the query asks for it server-side, so nothing else in the tracker is read.                                                                                                             |
+| `severity_prefix` | `severity:`       | Label prefix carrying severity as a spelled-out word: `severity:critical`, `severity:high`, `severity:medium`, `severity:low`.                                                                                                              |
+| `page_limit`      | `300`             | Issues read in one call. Hitting it is reported, never silent.                                                                                                                                                                              |
+| `pr_title`        | `{{ .Title }}`    | Template for a pull request's title, over the same data as `[run] branch`. Write `{{ .ID }}: {{ .Title }}` to put the id back.                                                                                                              |
+| `mode`            | derived           | `local`, `hybrid`, or `synced`: how work is numbered against the tracker. Unset is `local` without a tracker and `hybrid` with one. See [Tracker modes](concepts.md#tracker-modes).                                                         |
+| `issue_guidance`  | `CONTRIBUTING.md` | The file a session writing issue text reads first, relative to the root. Unset names `CONTRIBUTING.md` when the project has one.                                                                                                            |
+| `state_labels`    | by mode           | Label per state role: `draft`, `ready`, `blocked`, `in-progress`, `implemented`, `merged`, `deferred`. `""` writes none. Unset is `status:` names under synced and `drover:` names otherwise. See [State labels](concepts.md#state-labels). |
+| `kind_labels`     | the kind          | Label per kind in `[ids] namespaces`. A kind may not map to `""`: its label is how drover tells an issue's kind.                                                                                                                            |
+| `severity_labels` | prefixed          | Label per rank: `critical`, `high`, `medium`, `low`. `""` writes none. Unset is `severity_prefix` plus the word. A mapped label also reads back as its rank.                                                                                |
 
 `mode` is per-project: the per-user file may not set it, because one value there would open public issues for every project on the machine.
 `synced` is refused at load beside `[backlog] mirror = "github"`, which would rewrite the public issue body with the item's requirements, beside a `[register] backend` that is not the tracker, and when `[frontmatter]` does not declare both `issue` and `kind`.
 `drover migrate` moves a project between modes and prints the line to paste here; it never writes this file.
+
+drover creates a default label the first time it writes one, and never creates a label one of the `*_labels` keys names: those are the repository's.
+A key naming no role or kind refuses to load. `drover labels --map` prints these lines for you to paste, and `drover check` reports a mapped label the repository lacks as `UNMAPPED LABEL`.
+
+```toml
+[github]
+mode = "synced"
+state_labels = { "in-progress" = "status: in progress", merged = "" }
+kind_labels = { feature = "enhancement" }
+severity_labels = { critical = "P0", high = "P1" }
+```
 
 A follow-up's owners are links, not labels, so no key configures them.
 drover reads two places: the issue's GitHub sub-issue parent, when that parent is the `issue:` of a backlog item, and every `Owner: <id>` line in the issue body.

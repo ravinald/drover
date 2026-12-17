@@ -241,6 +241,10 @@ wording, so never match on it.
                       lacks the drover:deferred label: a tracker write shelve could
                       not make. drover unshelve <id>, then drover shelve <id>,
                       repairs it
+  UNMAPPED LABEL      [github] state_labels, kind_labels or severity_labels
+                      names a label the repository does not define. drover
+                      never creates a mapped label, so each write carrying it
+                      fails: drover labels --create or --map
   CARRIED TWICE       two unmerged items name the same issue in their closes keys,
                       so whichever finishes first answers it for work the other
                       may not have done. link refuses the second claim; a hand
@@ -1114,6 +1118,36 @@ func (s *session) checkReport() CheckReport {
 // addBranchOverlaps reports each accepted, unmerged item citing a file another
 // accepted, unmerged item's branch changes, with no deps edge between them:
 // the pair accept refuses, found here for items accepted before it did.
+// addUnmappedLabels reports each label [github] *_labels names that the
+// repository does not define. drover never creates one it was told to use, so
+// every write carrying it fails until somebody does. The repository is read
+// only when the project mapped a label, and an unreachable tracker is a note.
+func (s *session) addUnmappedLabels(rep *CheckReport, add func(Finding)) {
+	var mapped []LabelRole
+	for _, r := range s.labelRoles(nil) {
+		if r.Mapped && r.Label != "" {
+			mapped = append(mapped, r)
+		}
+	}
+	if len(mapped) == 0 {
+		return
+	}
+	defined, err := gh.LabelNames(s.labels())
+	if err != nil {
+		rep.MirrorNote = fmt.Sprintf("the repository's labels were not read, so no mapped label was checked: %v", err)
+		return
+	}
+	for _, r := range mapped {
+		if !slices.ContainsFunc(defined, func(l string) bool { return strings.EqualFold(l, r.Label) }) {
+			add(Finding{
+				Kind:    "UNMAPPED LABEL",
+				Message: fmt.Sprintf("%s maps to %q, which the repository does not define, so every write carrying it fails", r.Role, r.Label),
+				Detail:  "drover labels --create makes it, or drover labels --map points the role at a label the repository has",
+			})
+		}
+	}
+}
+
 // addCarriedTwice reports an issue two unmerged items both name in closes.
 // link refuses the second claim; a hand edit does not, and then whichever
 // finishes first answers the issue for work the other has not done.
@@ -1189,6 +1223,7 @@ func (s *session) addMirror(rep *CheckReport, add func(Finding)) {
 	if !s.mirroring() {
 		return
 	}
+	s.addUnmappedLabels(rep, add)
 	logDir := s.cfg.LogDir()
 	var mirrored []backlog.Item
 	for _, it := range s.backlog.Items {
@@ -1292,8 +1327,12 @@ func (s *session) addMirror(rep *CheckReport, add func(Finding)) {
 		if strings.EqualFold(m.State, "OPEN") {
 			behind = append(behind, "is still open")
 		}
-		if !slices.Contains(m.Labels, mirrorLabel(stateShelved)) {
-			behind = append(behind, "is not labeled "+mirrorLabel(stateShelved))
+		if !s.labelFits(m, stateShelved) {
+			if want := s.stateLabelName(stateShelved); want != "" {
+				behind = append(behind, "is not labeled "+want)
+			} else {
+				behind = append(behind, "still carries a state label")
+			}
 		}
 		if len(behind) == 0 {
 			continue
@@ -1325,18 +1364,22 @@ func (s *session) addUnlabeled(items []backlog.Item, byNumber map[int]mirrorIssu
 		remedy := fmt.Sprintf("drover intake %d relabels it; the body is never written", number)
 		m, ok := byNumber[number]
 		if !ok {
-			if truncated {
+			// A state that writes no label leaves the issue out of the read on
+			// purpose, so its absence says nothing.
+			state, _ := s.workState(it, s.cfg.LogDir())
+			if truncated || s.stateLabelName(state) == "" {
 				continue
 			}
 			add(Finding{Kind: "UNLABELED",
-				Message: fmt.Sprintf("issue #%d for %s carries no %s state label, so check cannot compare it with the item", number, id, mirrorPrefix+"*"),
+				Message: fmt.Sprintf("issue #%d for %s carries no state label, so check cannot compare it with the item", number, id),
 				Detail:  remedy, Path: rel(s.cfg.Root, it.Path), ID: id})
 			continue
 		}
 		kind := s.kindOf(it)
-		if kind != "" && !slices.ContainsFunc(m.Labels, func(l string) bool { return strings.EqualFold(l, kind) }) {
+		label, _ := s.cfg.KindLabel(kind)
+		if kind != "" && !slices.ContainsFunc(m.Labels, func(l string) bool { return strings.EqualFold(l, label) }) {
 			add(Finding{Kind: "UNLABELED",
-				Message: fmt.Sprintf("issue #%d for %s does not carry the %q label its kind names", number, id, kind),
+				Message: fmt.Sprintf("issue #%d for %s does not carry the %q label its kind names", number, id, label),
 				Detail:  remedy, Path: rel(s.cfg.Root, it.Path), ID: id})
 		}
 	}
@@ -1347,8 +1390,8 @@ func (s *session) addUnlabeled(items []backlog.Item, byNumber map[int]mirrorIssu
 func (s *session) mirrorBehind(it backlog.Item, m mirrorIssue, logDir string) []string {
 	state, _ := s.workState(it, logDir)
 	var behind []string
-	if !m.labelFits(state) {
-		have := strings.Join(m.stateLabels(), ", ")
+	if !s.labelFits(m, state) {
+		have := strings.Join(s.stateLabelsOn(m), ", ")
 		if have == "" {
 			have = "no state label"
 		}

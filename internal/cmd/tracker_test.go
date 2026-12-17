@@ -44,11 +44,12 @@ func stubTrackerGH(t *testing.T) (bin, log string) {
 	script := "#!/bin/sh\n" +
 		"printf '%s' \"$*\" | tr '\\n' ' ' >> \"$DROVER_TEST_GH_LOG\"\nprintf '\\n' >> \"$DROVER_TEST_GH_LOG\"\n" +
 		"case \"$1 $2\" in\n" +
-		"'auth status'|'label create'|'issue edit'|'issue comment'|'issue close') exit 0 ;;\n" +
+		"'auth status'|'label create'|'label delete'|'issue edit'|'issue comment'|'issue close') exit 0 ;;\n" +
 		"'label list') cat \"$DROVER_TEST_GH_FIXTURES/labels.json\" ;;\n" +
 		"'issue create') if [ -n \"$DROVER_TEST_GH_CREATE_FAILS\" ]; then echo 'gh: HTTP 502' >&2; exit 1; fi; echo https://github.com/o/r/issues/500 ;;\n" +
 		"'issue view') cat \"$DROVER_TEST_GH_FIXTURES/view-$3.json\" ;;\n" +
-		"'issue list'|'pr list') echo '[]' ;;\n" +
+		"'issue list') if [ -f \"$DROVER_TEST_GH_FIXTURES/issues.json\" ]; then cat \"$DROVER_TEST_GH_FIXTURES/issues.json\"; else echo '[]'; fi ;;\n" +
+		"'pr list') echo '[]' ;;\n" +
 		"*) echo \"stub gh: unexpected $*\" >&2; exit 1 ;;\n" +
 		"esac\n"
 	stub(t, filepath.Join(bin, "gh"), script)
@@ -111,7 +112,7 @@ func TestSyncedNewOpensTheIssueFirst(t *testing.T) {
 	if len(creates) != 1 {
 		t.Fatalf("issue create calls %q, want one", creates)
 	}
-	for _, want := range []string{"--label bug", "--label triage", "--label severity:high", "--label drover:draft"} {
+	for _, want := range []string{"--label bug", "--label triage", "--label severity:high", "--label status:triage"} {
 		if !strings.Contains(creates[0]+" ", want) {
 			t.Errorf("the issue opened without %q: %s", want, creates[0])
 		}
@@ -188,7 +189,7 @@ func TestSyncedIntakeMintsTheIssueNumber(t *testing.T) {
 		t.Fatalf("no GH41 body: %v (have %v)", err, workFiles(t, dir))
 	}
 	edits := callsTo(t, log, "issue edit")
-	if len(edits) != 1 || !strings.Contains(edits[0], "--add-label drover:draft") ||
+	if len(edits) != 1 || !strings.Contains(edits[0], "--add-label status:triage") ||
 		strings.Contains(edits[0]+" ", "--add-label drover ") || strings.Contains(edits[0], "--body") {
 		t.Errorf("issue edits %q, want one adding the state label, no membership label and no body", edits)
 	}
@@ -216,7 +217,7 @@ func TestSyncedAcceptLeavesTheIssueBodyAlone(t *testing.T) {
 			t.Errorf("accept wrote the issue body: %s", c)
 		}
 	}
-	if edits := callsTo(t, log, "issue edit 77"); len(edits) == 0 || !strings.Contains(strings.Join(edits, "\n"), "drover:ready") {
+	if edits := callsTo(t, log, "issue edit 77"); len(edits) == 0 || !strings.Contains(strings.Join(edits, "\n"), "status:ready") {
 		t.Errorf("accept did not relabel the issue ready: %q", edits)
 	}
 }
@@ -342,7 +343,7 @@ func carriedPair(t *testing.T, dir, bin string) {
 		writeFile(t, filepath.Join(dir, "work", "GH"+n+"-bug-"+n+".md"),
 			"---\ntitle: Bug "+n+"\ndeps:\nissue: "+n+"\nkind: bug\n---\n\nRequirements:\n\n1. Fix "+n+".\n")
 		writeFile(t, filepath.Join(bin, "view-"+n+".json"),
-			`{"number":`+n+`,"title":"Bug `+n+`","body":"public text","state":"OPEN","labels":[{"name":"drover:ready"},{"name":"bug"}]}`)
+			`{"number":`+n+`,"title":"Bug `+n+`","body":"public text","state":"OPEN","labels":[{"name":"status:ready"},{"name":"bug"}]}`)
 	}
 }
 
@@ -372,7 +373,7 @@ func TestSyncedFoldCarriesTheFoldedIssue(t *testing.T) {
 		t.Errorf("fold closed an issue it carries: %q", closes)
 	}
 	for _, e := range callsTo(t, log, "issue edit 494") {
-		if strings.Contains(e, "drover:deferred") {
+		if strings.Contains(e, "drover:deferred") || strings.Contains(e, "--remove-label status:ready") {
 			t.Errorf("the carried issue was labeled deferred: %s", e)
 		}
 	}
@@ -502,4 +503,148 @@ func withShelf(t *testing.T, dir string) {
 	t.Helper()
 	conf := filepath.Join(dir, ".drover.toml")
 	writeFile(t, conf, strings.Replace(readFile(t, conf), "reports = \"reports\"\n", "reports = \"reports\"\nshelf = \"shelved\"\n", 1))
+}
+
+// labels reports what each role writes and exits 2 for a mapped label the
+// repository lacks, which drover never creates on its own; --create makes it.
+func TestLabelsReportsAndCreatesWhatIsMissing(t *testing.T) {
+	dir := syncedProject(t)
+	_, log := stubTrackerGH(t)
+	conf := filepath.Join(dir, ".drover.toml")
+	writeFile(t, conf, strings.Replace(readFile(t, conf), "mode = \"synced\"\n",
+		"mode = \"synced\"\nstate_labels = { \"in-progress\" = \"status: in progress\", merged = \"\" }\n", 1))
+
+	var err error
+	out := capture(t, func() { err = execute(t, "labels") })
+	if Code(err) != ExitFindings || !strings.Contains(err.Error(), `"status: in progress"`) {
+		t.Fatalf("labels: %v (exit %d), want exit 2 naming the mapped label", err, Code(err))
+	}
+	for _, want := range []string{"state.in-progress", "status: in progress", "mapped", "MISSING", "state.ready", "status:ready", "missing; created on first use", "state.merged", "(none)", "kind.bug"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the report lacks %q:\n%s", want, out)
+		}
+	}
+	capture(t, func() { err = execute(t, "labels", "--create") })
+	if err != nil {
+		t.Fatalf("labels --create: %v", err)
+	}
+	creates := strings.Join(callsTo(t, log, "label create"), "\n")
+	for _, want := range []string{"label create status: in progress", "label create status:ready"} {
+		if !strings.Contains(creates, want) {
+			t.Errorf("--create did not make %q:\n%s", want, creates)
+		}
+	}
+	if strings.Contains(creates, "label create bug") {
+		t.Errorf("--create made a label the repository already has:\n%s", creates)
+	}
+}
+
+// --map prints the [github] lines with each change applied over the current
+// mapping, and refuses a role that names nothing.
+func TestLabelsMapPrintsThePaste(t *testing.T) {
+	syncedProject(t)
+	stubTrackerGH(t)
+	t.Cleanup(func() { labelsMap = false })
+	var err error
+	out := capture(t, func() {
+		err = execute(t, "labels", "--map", "in-progress=status: in progress", "merged=", "kind.bug=type: bug")
+	})
+	if err != nil {
+		t.Fatalf("labels --map: %v", err)
+	}
+	for _, want := range []string{
+		`state_labels = { "in-progress" = "status: in progress", "merged" = "" }`,
+		`kind_labels = { "bug" = "type: bug" }`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the paste lacks %q:\n%s", want, out)
+		}
+	}
+	capture(t, func() { err = execute(t, "labels", "--map", "doing=wip") })
+	if Code(err) != ExitRefused {
+		t.Errorf("an unknown role: %v (exit %d), want exit 3", err, Code(err))
+	}
+	if got := closestLabels("in-progress", []string{"bug", "wip", "status: in progress", "docs"}, 5); len(got) < 2 || got[0] != "status: in progress" {
+		t.Errorf("closestLabels = %q, want status: in progress first and wip offered", got)
+	}
+}
+
+// --relabel moves issues off drover's own state labels onto the mapped ones,
+// drops those that map to none, and deletes the labels it emptied.
+func TestLabelsRelabelMovesIssuesOffDroverLabels(t *testing.T) {
+	syncedProject(t)
+	bin, log := stubTrackerGH(t)
+	writeFile(t, filepath.Join(bin, "issues.json"),
+		`[{"number":11,"title":"a","state":"OPEN","labels":[{"name":"drover:ready"},{"name":"bug"}]},`+
+			`{"number":12,"title":"b","state":"CLOSED","labels":[{"name":"drover:merged"}]}]`)
+	writeFile(t, filepath.Join(bin, "labels.json"), `[{"name":"bug"},{"name":"drover:ready"},{"name":"drover:merged"}]`)
+	t.Cleanup(func() { labelsRelabel = false })
+	var err error
+	capture(t, func() { err = execute(t, "labels", "--relabel") })
+	if err != nil {
+		t.Fatalf("labels --relabel: %v", err)
+	}
+	edits := strings.Join(callsTo(t, log, "issue edit"), "\n")
+	for _, want := range []string{"issue edit 11 --add-label status:ready --remove-label drover:ready", "issue edit 12 --remove-label drover:merged"} {
+		if !strings.Contains(edits, want) {
+			t.Errorf("relabel edits lack %q:\n%s", want, edits)
+		}
+	}
+	deletes := strings.Join(callsTo(t, log, "label delete"), "\n")
+	if !strings.Contains(deletes, "drover:ready") || !strings.Contains(deletes, "drover:merged") {
+		t.Errorf("relabel did not delete the emptied labels:\n%s", deletes)
+	}
+}
+
+// A mapped label the repository lacks is a finding, because drover never
+// creates it and every write carrying it fails.
+func TestCheckReportsAnUnmappedLabel(t *testing.T) {
+	dir := syncedProject(t)
+	stubTrackerGH(t)
+	conf := filepath.Join(dir, ".drover.toml")
+	writeFile(t, conf, strings.Replace(readFile(t, conf), "mode = \"synced\"\n", "mode = \"synced\"\nkind_labels = { bug = \"type: bug\" }\n", 1))
+	s := openIn(t, dir)
+	var got []Finding
+	s.addUnmappedLabels(&CheckReport{}, func(f Finding) { got = append(got, f) })
+	if len(got) != 1 || got[0].Kind != "UNMAPPED LABEL" || !strings.Contains(got[0].Message, `"type: bug"`) {
+		t.Errorf("findings %+v, want one UNMAPPED LABEL naming type: bug", got)
+	}
+}
+
+// The pull request body references each issue on a line of its own in the form
+// GitHub links: Closes for the item's own issue under synced, Refs for the
+// rest, so a review's disposition still decides what else closes.
+func TestPRBodyReferencesEachIssueAsGitHubLinksIt(t *testing.T) {
+	body := openPRBody(prFacts{Title: "Fix it", Own: 493, Closes: []int{493, 494, 495}})
+	for _, want := range []string{"\nCloses #493\n", "\nRefs #494\n", "\nRefs #495\n"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the body lacks %q:\n%s", want, body)
+		}
+	}
+	if strings.Contains(body, "Closes #494") || strings.Contains(body, "Refs #493") || strings.Contains(body, "Related:") {
+		t.Errorf("the body closes a carried issue or lists them on one line:\n%s", body)
+	}
+	if body := openPRBody(prFacts{Title: "Fix it", Closes: []int{47}}); strings.Contains(body, "Closes") || !strings.Contains(body, "Refs #47") {
+		t.Errorf("outside synced the body must reference and never close:\n%s", body)
+	}
+}
+
+// Every comment the tracker gets names the change as GitHub links it and
+// carries nothing of drover's.
+func TestTrackerCommentsUseGitHubForms(t *testing.T) {
+	for _, c := range []struct {
+		change string
+		res    ledger.Resolution
+		want   string
+	}{
+		{"#510", ledger.Resolution{Disposition: ledger.DispositionSatisfied}, "Fixed by #510."},
+		{"#510", ledger.Resolution{Disposition: ledger.DispositionPartial}, "Partly addressed by #510; the rest stays open."},
+		{"#510", ledger.Resolution{Disposition: "unrelated"}, "#510 merged without addressing this; it stays open."},
+		{"", ledger.Resolution{Disposition: ledger.DispositionSatisfied}, "Fixed."},
+	} {
+		got := dispositionComment(c.change, c.res)
+		if !strings.HasPrefix(got, c.want) {
+			t.Errorf("dispositionComment(%q, %s) = %q, want it to open %q", c.change, c.res.Disposition, got, c.want)
+		}
+	}
 }

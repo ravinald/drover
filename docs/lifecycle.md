@@ -274,7 +274,7 @@ drover check
 Exit 0 clean, exit 2 on findings, exit 1 if it could not run the validation at all.
 Put it in CI; run it after any rename.
 
-Findings are `NO BACKLOG`, `NO SHELF`, `SHELF IS BACKLOG`, `NO VERIFY`, `UNDECLARED KEY`, `NO REQUIREMENTS`, `UNREADABLE`, `BAD VALUE`, `BAD RUNNER`, `BRIDGE SIGNED OUT`, `BRIDGE UNREACHABLE`, `BRIDGE VERSION`, `BAD LEDGER`, `ORPHAN ROW`, `SHELF CLASH`, `MISSING DEP`, `BAD DEPS`, `BRANCH CYCLE`, `MISSING REPORT`, `BAD REGISTER`, `NO LABEL`, `NO REGISTER`, `DUPLICATE ISSUE`, `ORPHANED FOLLOW-UP`, `NO CLOSES KEY`, `UNLINKED`, `NO DISPOSITION`, `UNMIRRORED`, `MIRROR DRIFT`, `MIRROR STALE`, `MIRROR SHELVED`, `UNLABELED`, `ISSUE COMMENTS`, `OPEN REMAINDER`, `OPEN AFTER MERGE`, `STALE CONFIG`, `SUPERVISOR UNSET`, `BAD TEMPLATE`, `WHOLE TEMPLATE`, `STALE OVERRIDE`, `STALE BLOCK`, `STALE POLICY`, `BAD ADDENDUM`, `NO POINTER`, `NOT IN WORKTREE`, `BAD MARKERS`, `PROTECTED UNMATCHED`, `SEQUENCE CLASH`, `NO SIGNER`, `SESSION MARKER`, `PLACEHOLDER`, `HOLD MARKER`, `LIVE REQUIREMENT`, `BROAD CITATION`, `HAND EDITED`, `UNREVIEWED MERGE`, `BRANCH OVERLAP` and `CARRIED TWICE`.
+Findings are `NO BACKLOG`, `NO SHELF`, `SHELF IS BACKLOG`, `NO VERIFY`, `UNDECLARED KEY`, `NO REQUIREMENTS`, `UNREADABLE`, `BAD VALUE`, `BAD RUNNER`, `BRIDGE SIGNED OUT`, `BRIDGE UNREACHABLE`, `BRIDGE VERSION`, `BAD LEDGER`, `ORPHAN ROW`, `SHELF CLASH`, `MISSING DEP`, `BAD DEPS`, `BRANCH CYCLE`, `MISSING REPORT`, `BAD REGISTER`, `NO LABEL`, `NO REGISTER`, `DUPLICATE ISSUE`, `ORPHANED FOLLOW-UP`, `NO CLOSES KEY`, `UNLINKED`, `NO DISPOSITION`, `UNMIRRORED`, `MIRROR DRIFT`, `MIRROR STALE`, `MIRROR SHELVED`, `UNLABELED`, `ISSUE COMMENTS`, `OPEN REMAINDER`, `OPEN AFTER MERGE`, `STALE CONFIG`, `SUPERVISOR UNSET`, `BAD TEMPLATE`, `WHOLE TEMPLATE`, `STALE OVERRIDE`, `STALE BLOCK`, `STALE POLICY`, `BAD ADDENDUM`, `NO POINTER`, `NOT IN WORKTREE`, `BAD MARKERS`, `PROTECTED UNMATCHED`, `SEQUENCE CLASH`, `NO SIGNER`, `SESSION MARKER`, `PLACEHOLDER`, `HOLD MARKER`, `LIVE REQUIREMENT`, `BROAD CITATION`, `HAND EDITED`, `UNREVIEWED MERGE`, `BRANCH OVERLAP` and `CARRIED TWICE`, `UNMAPPED LABEL`.
 [Concepts](concepts.md#validation) says what each means.
 
 Then see where the item sits:
@@ -676,7 +676,8 @@ A branch whose review sent work back gets none: the fix belongs on the branch, a
 
 The pull request is published text, so it names no item id: an id resolves against a backlog only the operator holds.
 Its title renders from [`[github] pr_title`](configuration.md#github), the item's title by default, and on a squash merge that title becomes the trunk commit's subject.
-The body opens on the title, says in words whether the merge gate passed and what level a review recorded, names any unmerged dependency by its issue (`#41`) or, lacking one, its title, and lists the issues the item claims as `Related:` without a closing keyword.
+The body opens on the title, says in words whether the merge gate passed and what level a review recorded, names any unmerged dependency by its issue (`#41`) or, lacking one, its title, and references each issue the item claims on a line of its own.
+Under synced the item's own issue is `Closes #493`, so the merge closes it; every other issue in `closes:` is `Refs #494`, because it closes on the disposition a review records and a closing keyword would close it whatever the review decided.
 
 Then merge it however your project merges pull requests: by hand, with `gh pr merge`, or a button in a browser.
 drover has no opinion about how a merge happens, and `finish` records one it did not perform.

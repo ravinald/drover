@@ -153,7 +153,7 @@ The root listing groups them by kind, not in lifecycle order; [Lifecycle](docs/l
 Ids are bare (`B1`); the padded form (`B01`) belongs to filenames only, and a padded id is refused with the bare form spelled out.
 
 Exit `0` clean, `1` drover could not answer, `2` findings against the project (`check`), `3` a rule drover enforces refused the operation.
-`--json` is on `status`, `show`, `unaudited`, `drive`, `drives`, `attach`, `check`, `follow-ups`, `intake --list`, `projects`, `skills`, `t3 discover` and `report`; [Automation](docs/automation.md#--json) carries every shape.
+`--json` is on `status`, `show`, `unaudited`, `drive`, `drives`, `attach`, `check`, `follow-ups`, `intake --list`, `labels`, `projects`, `skills`, `t3 discover` and `report`; [Automation](docs/automation.md#--json) carries every shape.
 
 ## Documentation
 

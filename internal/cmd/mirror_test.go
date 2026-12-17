@@ -522,8 +522,8 @@ func TestShelveClosesItsIssueAsNotPlanned(t *testing.T) {
 	}
 	closes := callsTo(t, log, "issue close 77")
 	if len(closes) != 1 || !strings.Contains(closes[0], "--reason not planned") ||
-		!strings.Contains(closes[0], "drover unshelve F3") {
-		t.Errorf("#77 closes: %q, want one as not planned naming unshelve", closes)
+		!strings.Contains(closes[0], "Closed as not planned.") || strings.Contains(closes[0], "F3") {
+		t.Errorf("#77 closes: %q, want one as not planned naming no item id", closes)
 	}
 }
 

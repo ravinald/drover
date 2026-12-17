@@ -40,6 +40,7 @@ Each command, as typed after `drover`.
 | `link`                  | Adds an issue number to the item's `closes` key, so `finish` answers whoever filed it.                                    |
 | `live`                  | Runs an item's live check against its branch head and records the result.                                                 |
 | `mark-merged`           | Appends the completion row alone, for a merge recorded by hand.                                                           |
+| `labels`                | Reports what each label role writes; creates, maps or relabels with `--create`, `--map` or `--relabel`.                   |
 | `migrate`               | Moves a project between tracker modes: reports by default, renames and relabels with `--apply`.                           |
 | `new`                   | Writes a scaffolded item; with `--issue-body`, opens its tracker issue first.                                             |
 | `notify`                | Sends a test event, or a sample of one `--event`, to each `[notify]` destination and prints each answer.                  |
@@ -311,6 +312,7 @@ The `kind` each `drover check` finding carries, in its table and in `check --jso
 | `HAND EDITED`         | An accepted item's body changed outside drover since its last digest.                                 |
 | `BRANCH OVERLAP`      | An unmerged item cites a file another unmerged branch changes, with no deps edge.                     |
 | `CARRIED TWICE`       | Two unmerged items name the same issue in their `closes` keys.                                        |
+| `UNMAPPED LABEL`      | A label `[github] *_labels` maps a role to is not defined in the repository.                          |
 | `UNREADABLE`          | A backlog file did not parse.                                                                         |
 | `BAD VALUE`           | An item's value fails what `[frontmatter]` declares the key may hold.                                 |
 | `BAD RUNNER`          | A `[runners]` entry's argv is one its binary cannot use.                                              |
@@ -402,20 +404,16 @@ Deferred work found in review, and whether anything will carry it.
 
 The labels and links drover puts on tracker issues.
 
-| Term                 | Meaning                                                                                                  |
-| -------------------- | -------------------------------------------------------------------------------------------------------- |
-| `follow-up`          | Default label on a filed follow-up, set by `[github] follow_up_label`.                                   |
-| `drover`             | Mirror membership label: an issue drover opened under `[backlog] mirror = "github"`. Synced writes none. |
-| `severity:<word>`    | Severity label: `severity:critical`, `high`, `medium` or `low`, from frontmatter C, H, M, L.             |
-| `drover:draft`       | Mirror label for a scaffold.                                                                             |
-| `drover:ready`       | Mirror label for a ready item.                                                                           |
-| `drover:blocked`     | Mirror label for a blocked item.                                                                         |
-| `drover:in-progress` | Mirror label for a running item.                                                                         |
-| `drover:implemented` | Mirror label for an implemented item.                                                                    |
-| `drover:merged`      | Mirror label for a merged item.                                                                          |
-| `drover:deferred`    | Mirror label for a shelved item.                                                                         |
-| `Owner: <id>`        | A line in a follow-up's body naming its owner item, bare or inside an HTML comment.                      |
-| sub-issue link       | A follow-up linked under the owner item's issue, which makes that item its owner.                        |
+| Term              | Meaning                                                                                                                           |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `follow-up`       | Default label on a filed follow-up, set by `[github] follow_up_label`.                                                            |
+| `drover`          | Mirror membership label: an issue drover opened under `[backlog] mirror = "github"`. Synced writes none.                          |
+| `severity:<word>` | Severity label: `severity:critical`, `high`, `medium` or `low`, from frontmatter C, H, M, L.                                      |
+| `drover:<role>`   | Default state label under the mirror: `drover:draft`, `ready`, `blocked`, `in-progress`, `implemented`, `merged`, `deferred`.     |
+| `status:<role>`   | Default state label under synced: `status:triage`, `ready`, `blocked`, `in-progress`, `in-review`; merged and shelved write none. |
+| label role        | What a label says (`state.ready`, `kind.bug`, `severity.high`), mapped to a label by `[github] *_labels`.                         |
+| `Owner: <id>`     | A line in a follow-up's body naming its owner item, bare or inside an HTML comment.                                               |
+| sub-issue link    | A follow-up linked under the owner item's issue, which makes that item its owner.                                                 |
 
 ## Supervise actions and policies
 
@@ -495,7 +493,7 @@ The `.drover.toml` sections, with the keys whose names carry drover vocabulary.
 | `[finish]`                   | `post_check`, the command run after each finish.                                                                                                                                                        |
 | `[live]`                     | `default`, `wait`, and one `[live.<name>]` check run before the merge.                                                                                                                                  |
 | `[numbered_files]`           | Globs of numbered files that must not share a number.                                                                                                                                                   |
-| `[github]`                   | `repo`, `mode`, `issue_guidance`, `follow_up_label`, `severity_prefix`, `page_limit` and `pr_title`.                                                                                                    |
+| `[github]`                   | `repo`, `mode`, `issue_guidance`, `follow_up_label`, `severity_prefix`, `state_labels`, `kind_labels`, `severity_labels`, `page_limit` and `pr_title`.                                                  |
 | `[forge]`                    | How drive reads forge checks: `infra_patterns`, `failure_patterns`, `reruns` and `checks_wait`.                                                                                                         |
 | `[usage]`                    | How status reads usage rows, and when drive warns and holds: `weekly_budget`, `reset`, `session_max_hours`, `context_warn`, and the tables `[usage.weekly]`, `[usage.five_hour]` and `[usage.overage]`. |
 | `"off"`                      | A `[usage]` level written as unset, so a project can remove one the per-user file sets: `pause_remaining = "off"`. Any number, `0` included, is a level.                                                |

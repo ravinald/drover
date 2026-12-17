@@ -353,9 +353,10 @@ func (s *session) namespaceFor(issue gh.Issue) (string, string, error) {
 	}
 
 	var matched []string
+	byLabel := s.kindsByLabel()
 	for _, l := range issue.Labels {
-		if _, ok := byKind[l]; ok {
-			matched = append(matched, l)
+		if kind, ok := byLabel[strings.ToLower(l)]; ok && !slices.Contains(matched, kind) {
+			matched = append(matched, kind)
 		}
 	}
 	if len(matched) == 0 {
