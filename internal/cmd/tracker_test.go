@@ -109,10 +109,13 @@ func TestSyncedNewOpensTheIssueFirst(t *testing.T) {
 	if len(creates) != 1 {
 		t.Fatalf("issue create calls %q, want one", creates)
 	}
-	for _, want := range []string{"--label bug", "--label triage", "--label severity:high", "--label drover ", "--label drover:draft"} {
+	for _, want := range []string{"--label bug", "--label triage", "--label severity:high", "--label drover:draft"} {
 		if !strings.Contains(creates[0]+" ", want) {
 			t.Errorf("the issue opened without %q: %s", want, creates[0])
 		}
+	}
+	if strings.Contains(creates[0]+" ", "--label drover ") {
+		t.Errorf("synced applied the mirror's membership label: %s", creates[0])
 	}
 	if strings.Contains(creates[0], "no-such-label") {
 		t.Errorf("a label the repository does not define was applied: %s", creates[0])
@@ -183,8 +186,9 @@ func TestSyncedIntakeMintsTheIssueNumber(t *testing.T) {
 		t.Fatalf("no GH41 body: %v (have %v)", err, workFiles(t, dir))
 	}
 	edits := callsTo(t, log, "issue edit")
-	if len(edits) != 1 || !strings.Contains(edits[0], "--add-label drover ") || strings.Contains(edits[0], "--body") {
-		t.Errorf("issue edits %q, want one adding drover's labels and writing no body", edits)
+	if len(edits) != 1 || !strings.Contains(edits[0], "--add-label drover:draft") ||
+		strings.Contains(edits[0]+" ", "--add-label drover ") || strings.Contains(edits[0], "--body") {
+		t.Errorf("issue edits %q, want one adding the state label, no membership label and no body", edits)
 	}
 }
 
@@ -196,7 +200,7 @@ func TestSyncedAcceptLeavesTheIssueBodyAlone(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "work", "GH77-publish.md"),
 		strings.Replace(strings.Replace(toPublish, "issue:\n", "issue: 77\nkind: bug\n", 1), "deps: B2 B3\n", "deps:\n", 1))
 	writeFile(t, filepath.Join(bin, "view-77.json"),
-		`{"number":77,"title":"Publish me","body":"public text","state":"OPEN","labels":[{"name":"drover"},{"name":"drover:draft"},{"name":"bug"}]}`)
+		`{"number":77,"title":"Publish me","body":"public text","state":"OPEN","labels":[{"name":"drover:draft"},{"name":"bug"}]}`)
 	var err error
 	capture(t, func() { err = execute(t, "accept", "GH77") })
 	if err != nil {
@@ -307,12 +311,22 @@ func TestStatusShowsSeverityBesideAnyColumn(t *testing.T) {
 // the intake that relabels it.
 func TestCheckReportsAnUnlabeledIssue(t *testing.T) {
 	dir := syncedProject(t)
-	stubTrackerGH(t)
+	_, log := stubTrackerGH(t)
 	writeFile(t, filepath.Join(dir, "work", "GH41-adopted.md"),
 		"---\ntitle: Adopted\ndeps:\nkind: bug\nissue: 41\n---\n\nRequirements:\n\n1. Do it.\n")
 	var err error
 	out := capture(t, func() { err = execute(t, "check", "--json") })
 	if Code(err) != 2 || !strings.Contains(out, `"UNLABELED"`) || !strings.Contains(out, "drover intake 41") {
 		t.Fatalf("exit %d, %v:\n%s", Code(err), err, out)
+	}
+	// Synced writes no membership label, so the read is by state label.
+	var read string
+	for _, c := range callsTo(t, log, "issue list") {
+		if strings.Contains(c, "--state all") {
+			read = c
+		}
+	}
+	if !strings.Contains(read, `--search label:"drover:blocked","drover:deferred"`) || strings.Contains(read, "--label drover") {
+		t.Errorf("check read the mirrored issues with %q, want a search over the state labels", read)
 	}
 }

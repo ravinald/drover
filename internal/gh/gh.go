@@ -540,13 +540,13 @@ func RemoveLabel(labels Labels, number int, label string) error {
 	return nil
 }
 
-// LoadMirror reads every issue carrying the mirror's membership label, open
+// LoadMirror reads every issue carrying any of the labels named, open
 // and closed, with the dependency links GitHub records on each.
 //
 // Closed ones are read on purpose: an issue left closed under an item somebody
 // withdrew the completion of is one of the disagreements the read exists to
 // find. It degrades the way Load does.
-func LoadMirror(labels Labels, member string) Index {
+func LoadMirror(labels Labels, anyOf ...string) Index {
 	if _, err := exec.LookPath("gh"); err != nil {
 		return Index{Err: fmt.Errorf("gh is not on PATH — install it from https://cli.github.com")}
 	}
@@ -554,11 +554,20 @@ func LoadMirror(labels Labels, member string) Index {
 	if limit <= 0 {
 		limit = 300
 	}
-	out, err := run(labels.Dir, labels.scope([]string{"issue", "list", "--state", "all",
-		"--limit", strconv.Itoa(limit), "--label", member,
-		"--json", issueFields + ",blockedBy"}))
+	// --label ANDs its values, so more than one label is read through search,
+	// where a comma-separated label: qualifier is an OR.
+	filter := []string{"--label", strings.Join(anyOf, ",")}
+	if len(anyOf) > 1 {
+		quoted := make([]string, len(anyOf))
+		for i, l := range anyOf {
+			quoted[i] = strconv.Quote(l)
+		}
+		filter = []string{"--search", "label:" + strings.Join(quoted, ",")}
+	}
+	args := append([]string{"issue", "list", "--state", "all", "--limit", strconv.Itoa(limit)}, filter...)
+	out, err := run(labels.Dir, labels.scope(append(args, "--json", issueFields+",blockedBy")))
 	if err != nil {
-		return Index{Err: fmt.Errorf("cannot read issues labeled %s: %w", member, err)}
+		return Index{Err: fmt.Errorf("cannot read issues labeled %s: %w", strings.Join(anyOf, " or "), err)}
 	}
 	var raw []rawIssue
 	if err := json.Unmarshal(out, &raw); err != nil {
