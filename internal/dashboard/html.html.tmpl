@@ -63,6 +63,7 @@ th { font-weight: 600; }
 .key td { padding: 0.2rem 0.5rem 0.2rem 0; }
 .key td:first-child { white-space: nowrap; }
 .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rel { display: block; font-size: 0.9em; }
 .spark { display: block; fill: none; stroke: var(--link); stroke-width: 1.5; }
 .spark circle { fill: var(--link); stroke: none; }
 </style>
@@ -150,7 +151,7 @@ th { font-weight: 600; }
 <thead><tr><th>Item</th><th>Title</th><th>Severity</th><th>Stage or park</th><th>Deps</th><th>Blocks</th><th>PR</th><th>ETA</th><th>Tokens</th><th>List $</th></tr></thead>
 <tbody>
 {{- range .items}}
-<tr id="item-{{anchor .id}}"><td><span class="state drover-{{$st.class}}">{{$st.state}}</span> {{$u := issue .issue}}{{if $u}}<a class="id" href="{{$u}}">{{.id}}</a>{{else}}<span class="id">{{.id}}</span>{{end}}</td><td class="title">{{or .title "-"}}</td><td>{{or .severity "-"}}</td>
+<tr id="item-{{anchor .id}}"><td><span class="state drover-{{$st.class}}">{{$st.state}}</span> {{$u := issue .issue}}{{if $u}}<a class="id" href="{{$u}}">{{.id}}</a>{{else}}<span class="id">{{.id}}</span>{{end}}</td><td class="title">{{or .title "-"}}{{template "related" .}}</td><td>{{or .severity "-"}}</td>
 {{- if or .park .detail}}<td class="reason">{{.park}}{{if and .park .detail}}: {{end}}{{.detail}}</td>
 {{- else if .error}}<td class="reason">{{.error}}</td>
 {{- else}}<td>{{or .stage "-"}}</td>{{end}}<td>{{range $i, $d := .deps}}{{if $i}}, {{end}}<a href="#item-{{anchor $d}}">{{$d}}</a>{{else}}-{{end}}</td><td>{{range $i, $b := .blocks}}{{if $i}}, {{end}}<a href="#item-{{anchor $b}}">{{$b}}</a>{{else}}-{{end}}</td><td class="num">{{with .pr}}{{$u := or .url (pr .number)}}{{with .number}}{{if $u}}<a href="{{$u}}">#{{.}}</a>{{else}}#{{.}}{{end}}{{else}}-{{end}}{{else}}-{{end}}</td><td class="num">{{with .eta}}{{time "15:04 MST" .}} ({{ago .}}){{else}}-{{end}}</td>{{template "spent" .}}</tr>
@@ -169,7 +170,7 @@ th { font-weight: 600; }
 <thead><tr><th>Item</th><th>Title</th><th>Level</th><th>PR</th><th>Merged</th><th>Tokens</th><th>List $</th></tr></thead>
 <tbody>
 {{- range .}}
-<tr id="item-{{anchor .id}}"><td>{{$u := issue .issue}}{{if $u}}<a class="id" href="{{$u}}">{{.id}}</a>{{else}}<span class="id">{{.id}}</span>{{end}}</td><td class="title">{{or .title "-"}}</td><td><span class="state drover-{{class (or .level "unaudited")}}">{{or .level "unaudited"}}</span></td><td class="num">{{with .pr}}{{$u := or .url (pr .number)}}{{with .number}}{{if $u}}<a href="{{$u}}">#{{.}}</a>{{else}}#{{.}}{{end}}{{else}}-{{end}}{{else}}-{{end}}</td><td class="num">{{with .finished}}{{time "2006-01-02" .}}{{else}}-{{end}}</td>{{template "spent" .}}</tr>
+<tr id="item-{{anchor .id}}"><td>{{$u := issue .issue}}{{if $u}}<a class="id" href="{{$u}}">{{.id}}</a>{{else}}<span class="id">{{.id}}</span>{{end}}</td><td class="title">{{or .title "-"}}{{template "related" .}}</td><td><span class="state drover-{{class (or .level "unaudited")}}">{{or .level "unaudited"}}</span></td><td class="num">{{with .pr}}{{$u := or .url (pr .number)}}{{with .number}}{{if $u}}<a href="{{$u}}">#{{.}}</a>{{else}}#{{.}}{{end}}{{else}}-{{end}}{{else}}-{{end}}</td><td class="num">{{with .finished}}{{time "2006-01-02" .}}{{else}}-{{end}}</td>{{template "spent" .}}</tr>
 {{- end}}
 </tbody>
 </table></div>
@@ -259,4 +260,5 @@ Rendered {{time "2006-01-02 15:04 MST" .now}} ({{.zone}}) · {{.project}} · dro
 {{- end}}
 </body>
 </html>
+{{- define "related"}}{{with .origin}}{{with .continues}}<span class="rel">continues <a href="#item-{{anchor .}}">{{.}}</a></span>{{end}}{{end}}{{with .carries}}<span class="rel">carries {{range $i, $n := .}}{{if $i}}, {{end}}{{$u := issue $n}}{{if $u}}<a href="{{$u}}">#{{$n}}</a>{{else}}#{{$n}}{{end}}{{end}}</span>{{end}}{{end}}
 {{- define "spent"}}<td class="num">{{with .usage}}{{tokens .weighted}}{{else}}-{{end}}</td><td class="num">{{with .usage}}{{usd .cost_usd}}{{else}}-{{end}}</td>{{end}}

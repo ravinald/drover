@@ -29,7 +29,8 @@ var dashboardNow = time.Date(2026, 10, 17, 18, 0, 0, 0, time.UTC)
 // of two blocked behind it; a park waiting on an operator; a scaffold; an item
 // that ran; a body that will not parse; and a running drive with one item
 // mid-implement and one queued. One title carries markup, one an apostrophe
-// and a bare <, and one item names the issue it was published as.
+// and a bare <, and one item names the issue it was published as, carries two
+// more on its closes line and continues the merged B1.
 func dashboardProject(t *testing.T) *session {
 	t.Helper()
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
@@ -47,14 +48,14 @@ func dashboardProject(t *testing.T) *session {
 		"B11-broken.md":   "no frontmatter here at all\n",
 		"B12-trunk.md":    body("Trunk went red", ""),
 		"B13-quote.md":    body("The place's sign reads a < b", ""),
-		"B14-issue.md":    "---\ntitle: Published as an issue\ndeps: B13\nissue: 42\n---\n\nRequirements:\n\n1. Do it.\n",
+		"B14-issue.md":    "---\ntitle: Published as an issue\ndeps: B13\nissue: 42\ncloses: 42 43 44\n---\n\nRequirements:\n\n1. Do it.\n",
 	}, nil)
 	conf := filepath.Join(dir, config.FileName)
 	raw, err := os.ReadFile(conf) // #nosec G304 -- the fixture's own config
 	if err != nil {
 		t.Fatal(err)
 	}
-	write(t, conf, strings.Replace(string(raw), `optional = ["kind", "severity"]`, `optional = ["kind", "severity", "issue"]`, 1))
+	write(t, conf, strings.Replace(string(raw), `optional = ["kind", "severity"]`, `optional = ["kind", "severity", "issue", "closes"]`, 1))
 	rows := []string{
 		`{"id":"B1","stage":"implement","date":"2026-01-15","ts":"2026-01-15T17:00:00Z"}`,
 		`{"id":"B1","merged":true,"date":"2026-01-15","ts":"2026-01-15T18:00:00Z"}`,
@@ -65,6 +66,7 @@ func dashboardProject(t *testing.T) *session {
 		`{"id":"B6","reviewer":"claude","level":"reviewed","code_by":"agent","independent":true,"date":"2026-10-16","ts":"2026-10-16T08:00:00Z"}`,
 		`{"id":"B2","stage":"implement","drive":"D1","date":"2026-10-16","ts":"2026-10-16T07:01:00Z"}`,
 		`{"id":"B2","park":"no_commits","detail":"runner_exit","date":"2026-10-16","ts":"2026-10-16T07:30:00Z"}`,
+		`{"id":"B14","origin":{"cmd":"new","actor":"operator","continues":"B1"},"date":"2026-10-17","ts":"2026-10-17T08:30:00Z"}`,
 		`{"id":"B12","park":"trunk_red","detail":"vuln","date":"2026-10-17","ts":"2026-10-17T09:00:00Z"}`,
 		`{"id":"drive","drive":"D2","label":"day run","queued":["B8","B9"],"jobs":1,"date":"2026-10-17","ts":"2026-10-17T17:00:00Z"}`,
 		`{"id":"B8","stage":"implement","drive":"D2","date":"2026-10-17","ts":"2026-10-17T17:56:00Z"}`,
@@ -345,6 +347,35 @@ func TestBuiltinHTMLTabulatesTheItems(t *testing.T) {
 	for _, m := range links {
 		if !ids[m[1]] {
 			t.Errorf("the link #%s names no row", m[1])
+		}
+	}
+}
+
+// An item that carries issues beyond its own links each of them, and a
+// successor links the merged item it continues, in both built-in dashboards:
+// status and --json name both, so a page without them shows one issue where an
+// item closes three and a successor with no visible tie to the work before it.
+func TestBuiltinDashboardsShowCarriedIssuesAndTheItemContinued(t *testing.T) {
+	stubPATH(t)
+	s := dashboardProject(t)
+	cases := map[string][]string{
+		"html": {
+			`<span class="rel">carries <a href="` + dashboardForge + `/issues/43">#43</a>, <a href="` + dashboardForge + `/issues/44">#44</a></span>`,
+			`<span class="rel">continues <a href="#item-` + "b1" + `">B1</a></span>`,
+		},
+		"obsidian": {
+			` · issue [#42](` + dashboardForge + `/issues/42) · carries [#43](` + dashboardForge + `/issues/43), [#44](` + dashboardForge + `/issues/44) · continues [[#^b1|B1]]`,
+		},
+	}
+	for name, wants := range cases {
+		page := renderBuiltin(t, s, name)
+		for _, want := range wants {
+			if !strings.Contains(page, want) {
+				t.Errorf("builtin:%s has no %s", name, want)
+			}
+		}
+		if strings.Count(page, "carries") != 1 {
+			t.Errorf("builtin:%s names carries %d times, want only B14's", name, strings.Count(page, "carries"))
 		}
 	}
 }
