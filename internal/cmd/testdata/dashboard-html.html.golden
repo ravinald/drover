@@ -59,6 +59,7 @@ th { font-weight: 600; }
 .key td { padding: 0.2rem 0.5rem 0.2rem 0; }
 .key td:first-child { white-space: nowrap; }
 .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rel { display: block; font-size: 0.9em; }
 .spark { display: block; fill: none; stroke: var(--link); stroke-width: 1.5; }
 .spark circle { fill: var(--link); stroke: none; }
 </style>
@@ -154,7 +155,7 @@ th { font-weight: 600; }
 <tbody>
 <tr id="item-b3"><td><span class="state drover-blocked">blocked</span> <span class="id">B3</span></td><td class="title">Blocked by the park</td><td>-</td><td>-</td><td><a href="#item-b2">B2</a></td><td><a href="#item-b4">B4</a></td><td class="num">-</td><td class="num">-</td><td class="num">-</td><td class="num">-</td></tr>
 <tr id="item-b4"><td><span class="state drover-blocked">blocked</span> <span class="id">B4</span></td><td class="title">Blocked behind that</td><td>-</td><td>-</td><td><a href="#item-b3">B3</a></td><td>-</td><td class="num">-</td><td class="num">-</td><td class="num">-</td><td class="num">-</td></tr>
-<tr id="item-b14"><td><span class="state drover-blocked">blocked</span> <a class="id" href="https://forge.example/acme/widgets/issues/42">B14</a></td><td class="title">Published as an issue</td><td>-</td><td>-</td><td><a href="#item-b13">B13</a></td><td>-</td><td class="num">-</td><td class="num">-</td><td class="num">-</td><td class="num">-</td></tr>
+<tr id="item-b14"><td><span class="state drover-blocked">blocked</span> <a class="id" href="https://forge.example/acme/widgets/issues/42">B14</a></td><td class="title">Published as an issue<span class="rel">continues <a href="#item-b1">B1</a></span><span class="rel">carries <a href="https://forge.example/acme/widgets/issues/43">#43</a>, <a href="https://forge.example/acme/widgets/issues/44">#44</a></span></td><td>-</td><td>-</td><td><a href="#item-b13">B13</a></td><td>-</td><td class="num">-</td><td class="num">-</td><td class="num">-</td><td class="num">-</td></tr>
 </tbody>
 </table></div>
 <h4><span class="state drover-scaffold">scaffold</span></h4>

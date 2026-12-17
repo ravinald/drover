@@ -68,7 +68,7 @@ Rendered {{time "2006-01-02 15:04 MST" .now}}
 > #### <span class="drover-{{.class}}">{{.state}}</span>
 >
 {{range .items -}}
-> - **{{.id}}** {{.title | esc | md}}
+> - **{{.id}}** {{.title | esc | md}}{{template "related" .}}
 {{- with .park}} · {{.}}{{end}}{{with .detail}}: {{. | esc | md}}{{end}}{{with .error}} · {{. | esc | md}}{{end}}
 {{- with .severity}} · sev {{.}}{{end}}
 {{- with .deps}} · deps {{range $i, $d := .}}{{if $i}}, {{end}}[[#^{{anchor $d}}|{{$d}}]]{{end}}{{end}}
@@ -83,7 +83,7 @@ Rendered {{time "2006-01-02 15:04 MST" .now}}
 
 > [!note]- Done ({{len (done .items)}})
 {{range done .items -}}
-> - **{{.id}}** {{.title | esc | md}} · <span class="drover-{{class (or .level "unaudited")}}">{{or .level "unaudited"}}</span>
+> - **{{.id}}** {{.title | esc | md}}{{template "related" .}} · <span class="drover-{{class (or .level "unaudited")}}">{{or .level "unaudited"}}</span>
 {{- with .pr}}{{$u := or .url (pr .number)}}{{with .number}} · PR {{if $u}}[#{{.}}]({{$u}}){{else}}#{{.}}{{end}}{{end}}{{end}}
 {{- with .finished}} · merged {{time "2006-01-02" .}}{{end}}{{template "spent" .}} ^{{anchor .id}}
 {{else -}}
@@ -139,4 +139,5 @@ Usage {{if eq .window "7d"}}over the last 7 days{{else}}since {{time "Mon 2006-0
 Rendered {{time "2006-01-02 15:04 MST" .now}} ({{.zone}}) · {{.project | esc | md}} · drover {{.version}}
 {{end -}}
 {{define "trendcells"}}{{with .finished}}{{.value}}{{else}}n/a{{end}} | {{with .cycle_time}}{{secs .median}} (n={{.n}}){{else}}n/a{{end}} | {{with .cycle_time}}{{secs .p90}}{{else}}n/a{{end}} | {{with .review_passes}}{{num .value}} (n={{.n}}){{else}}n/a{{end}} | {{with .changes_rate}}{{pct .value}} (n={{.n}}){{else}}n/a{{end}} | {{with .parks}}{{.value}}{{else}}n/a{{end}} | {{with .review_to_merge}}{{secs .median}} (n={{.n}}){{else}}n/a{{end}} | {{with .verify}}{{secs .median}} (n={{.n}}){{else}}n/a{{end}}{{end}}
+{{- define "related"}}{{with .issue}}{{$u := issue .}} · issue {{if $u}}[#{{.}}]({{$u}}){{else}}#{{.}}{{end}}{{end}}{{with .carries}} · carries {{range $i, $n := .}}{{if $i}}, {{end}}{{$u := issue $n}}{{if $u}}[#{{$n}}]({{$u}}){{else}}#{{$n}}{{end}}{{end}}{{end}}{{with .origin}}{{with .continues}} · continues [[#^{{anchor .}}|{{.}}]]{{end}}{{end}}{{end}}
 {{- define "spent"}} · tokens {{with .usage}}{{tokens .weighted}} · list {{usd .cost_usd}}{{else}}- · list -{{end}}{{end}}

@@ -1092,6 +1092,9 @@ Both render, in this order:
 6. **Key:** what each state's color means.
 7. A footer naming the render time and zone, the project and the drover version.
 
+In Open and Done, an item's title is followed by the issues its `closes` key carries beyond its own (`carries`, each linked to the tracker) and, for a successor, the merged item it continues (`origin.continues`, linked to that item's row).
+`builtin:html` links the item's own issue from its id; `builtin:obsidian` names it beside the title.
+
 Both also render the data [`status --all-projects`](#status---all-projects) hands them, as an index of the registered projects: one row each, with the running drive, its items, its queue, the attention count, the items finished in the window and the last finish, or the project's error.
 A project whose `[[status.render]]` names a dashboard of the template's own format (a path ending `.html` for `builtin:html`, `.md` for `builtin:obsidian`) is linked to it.
 A template tells the two kinds of data apart by whether `.projects` is present, which the built-in ones test as `{{if ne (printf "%T" .projects) "<nil>"}}`.

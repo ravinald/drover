@@ -71,7 +71,7 @@
 >
 > - **B3** Blocked by the park · deps [[#^b2|B2]] · blocks [[#^b4|B4]] · tokens - · list - ^b3
 > - **B4** Blocked behind that · deps [[#^b3|B3]] · tokens - · list - ^b4
-> - **B14** Published as an issue · deps [[#^b13|B13]] · tokens - · list - ^b14
+> - **B14** Published as an issue · issue [#42](https://forge.example/acme/widgets/issues/42) · carries [#43](https://forge.example/acme/widgets/issues/43), [#44](https://forge.example/acme/widgets/issues/44) · continues [[#^b1|B1]] · deps [[#^b13|B13]] · tokens - · list - ^b14
 >
 > #### <span class="drover-scaffold">scaffold</span>
 >
