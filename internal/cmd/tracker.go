@@ -36,8 +36,35 @@ func (s *session) severityLabel(rank string) (gh.Label, bool) {
 		return gh.Label{}, false
 	}
 	word := strings.ToLower(r.Word())
-	return gh.Label{Name: s.cfg.GitHub.SeverityPrefix + word, Color: severityColors[r],
-		Description: r.Word() + " severity"}, true
+	name, chosen := s.cfg.SeverityLabel(word)
+	if chosen {
+		return gh.Label{Name: name}, true
+	}
+	return gh.Label{Name: name, Color: severityColors[r], Description: r.Word() + " severity"}, true
+}
+
+// isSeverityLabel reports whether l carries a rank: the prefix, or a name the
+// project mapped a rank to.
+func (s *session) isSeverityLabel(l string) bool {
+	if p := s.cfg.GitHub.SeverityPrefix; p != "" && strings.HasPrefix(l, p) {
+		return true
+	}
+	for _, name := range s.cfg.GitHub.SeverityLabels {
+		if name != "" && strings.EqualFold(name, l) {
+			return true
+		}
+	}
+	return false
+}
+
+// kindsByLabel maps each label that marks a kind, lowercased, to the kind.
+func (s *session) kindsByLabel() map[string]string {
+	out := map[string]string{}
+	for _, kind := range s.cfg.IDs.Namespaces {
+		label, _ := s.cfg.KindLabel(kind)
+		out[strings.ToLower(label)] = kind
+	}
+	return out
 }
 
 // issueLabels resolves what an issue for d carries: the selected template's
@@ -53,9 +80,10 @@ func (s *session) issueLabels(d issueDraft, tmpl gh.Template, defined []string, 
 	has := func(name string) bool {
 		return slices.ContainsFunc(defined, func(l string) bool { return strings.EqualFold(l, name) })
 	}
-	if !has(d.Kind) {
+	kindLabel, _ := s.cfg.KindLabel(d.Kind)
+	if !has(kindLabel) {
 		return nil, Refusal{fmt.Errorf("the repository defines no %q label, so the issue would not say what kind of work it is.\n"+
-			"Create it first: gh label create %s", d.Kind, d.Kind)}
+			"Create it with drover labels --create, or map the kind to a label the repository has with drover labels --map", kindLabel)}
 	}
 	var out []gh.Label
 	seen := map[string]bool{}
@@ -65,7 +93,7 @@ func (s *session) issueLabels(d issueDraft, tmpl gh.Template, defined []string, 
 			out = append(out, lb)
 		}
 	}
-	add(gh.Label{Name: d.Kind})
+	add(gh.Label{Name: kindLabel})
 	for _, name := range tmpl.Labels {
 		if has(name) {
 			add(gh.Label{Name: name})
@@ -76,8 +104,8 @@ func (s *session) issueLabels(d issueDraft, tmpl gh.Template, defined []string, 
 	if lb, ok := s.severityLabel(d.Rank); ok {
 		add(lb)
 	}
-	if synced {
-		add(stateLabel(stateScaffold))
+	if lb, ok := s.stateLabel(stateScaffold); synced && ok {
+		add(lb)
 	}
 	return out, nil
 }
@@ -90,10 +118,11 @@ func (s *session) checkDraft(d issueDraft) (gh.Template, error) {
 	if err != nil {
 		return gh.Template{}, Refusal{fmt.Errorf("read the issue templates: %w", err)}
 	}
-	tmpl, ok := gh.SelectTemplate(ts, d.Kind)
+	kindLabel, _ := s.cfg.KindLabel(d.Kind)
+	tmpl, ok := gh.SelectTemplate(ts, kindLabel)
 	if !ok {
 		if len(ts) > 0 {
-			fmt.Fprintf(errOut, "  note: no template under %s carries the %q label; the issue opens with the body as written\n", gh.TemplateDir, d.Kind)
+			fmt.Fprintf(errOut, "  note: no template under %s carries the %q label; the issue opens with the body as written\n", gh.TemplateDir, kindLabel)
 		}
 		return gh.Template{}, nil
 	}
@@ -166,21 +195,17 @@ func (s *session) adoptIssue(issue gh.Issue, kind, rank, state string) {
 	var add []gh.Label
 	var remove []string
 	for _, l := range issue.Labels {
-		if strings.HasPrefix(l, mirrorPrefix) && l != mirrorLabel(state) {
+		if s.isStateLabel(l) && !strings.EqualFold(l, s.stateLabelName(state)) {
 			remove = append(remove, l)
 		}
 	}
-	for _, lb := range []gh.Label{stateLabel(state)} {
-		if !has(issue.Labels, lb.Name) {
-			add = append(add, lb)
-		}
+	if lb, ok := s.stateLabel(state); ok && !has(issue.Labels, lb.Name) {
+		add = append(add, lb)
 	}
-	if !has(issue.Labels, kind) && has(defined, kind) {
-		add = append(add, gh.Label{Name: kind})
+	if kindLabel, _ := s.cfg.KindLabel(kind); !has(issue.Labels, kindLabel) && has(defined, kindLabel) {
+		add = append(add, gh.Label{Name: kindLabel})
 	}
-	if lb, ok := s.severityLabel(rank); ok && !slices.ContainsFunc(issue.Labels, func(l string) bool {
-		return strings.HasPrefix(l, s.cfg.GitHub.SeverityPrefix)
-	}) {
+	if lb, ok := s.severityLabel(rank); ok && !slices.ContainsFunc(issue.Labels, s.isSeverityLabel) {
 		add = append(add, lb)
 	}
 	if len(add) == 0 && len(remove) == 0 {

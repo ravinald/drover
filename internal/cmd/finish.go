@@ -284,7 +284,7 @@ zero, and nothing finish learns about it can stop it recording the merge.`,
 		if finishNoTracker {
 			s.reportDispositions(it)
 		} else {
-			closed = s.applyDispositions(it, how)
+			closed = s.applyDispositions(it)
 		}
 		// Drive's reconciliation skips the tracker for the dispositions alone:
 		// those answer somebody's report, while a mirrored issue was filed by
@@ -411,7 +411,7 @@ func (s *session) reportDispositions(it backlog.Item) {
 //
 // It returns the issues it closed, which the register read that follows cannot
 // be trusted to have stopped returning.
-func (s *session) applyDispositions(it backlog.Item, how string) (closed []int) {
+func (s *session) applyDispositions(it backlog.Item) (closed []int) {
 	id := it.ID.Bare()
 	claimed := backlog.Ints(it.Get(closesKey))
 	if len(claimed) == 0 {
@@ -468,7 +468,7 @@ func (s *session) applyDispositions(it backlog.Item, how string) (closed []int) 
 			fmt.Printf("      Whoever wrote the code is certifying that it resolves the report. Recording it as stated.\n")
 		}
 
-		body := dispositionComment(id, it.Title(), how, res)
+		body := dispositionComment(s.changeRef(id), res)
 		applied := ledger.AppliedCommented
 		if res.Closes() {
 			applied = ledger.AppliedClosed
@@ -502,24 +502,27 @@ func (s *session) applyDispositions(it backlog.Item, how string) (closed []int) 
 	return closed
 }
 
-// dispositionComment is what the tracker is told. It names the item, how the
-// merge was established and what the reviewer concluded, because the audience
-// is whoever filed the issue and has never heard of the backlog that closed it.
-func dispositionComment(id, title, how string, res ledger.Resolution) string {
+// dispositionComment is what the tracker is told, written in the forms GitHub
+// links on its own: change is the pull request as #n, or the merge commit's
+// full SHA, so whoever filed the issue gets a link with the title and state on
+// hover. It names no item id and carries none of the reviewer's note: the
+// issue is public, and the backlog and the review are the operator's.
+func dispositionComment(change string, res ledger.Resolution) string {
 	var b strings.Builder
+	by := ""
+	if change != "" {
+		by = " by " + change
+	}
 	switch res.Disposition {
 	case ledger.DispositionSatisfied:
-		fmt.Fprintf(&b, "Resolved by %s: %s.", id, title)
+		fmt.Fprintf(&b, "Fixed%s.", by)
 	case ledger.DispositionPartial:
-		fmt.Fprintf(&b, "Partly addressed by %s: %s. Leaving this open for the rest.", id, title)
+		fmt.Fprintf(&b, "Partly addressed%s; the rest stays open.", by)
 	default:
-		fmt.Fprintf(&b, "%s: %s merged without addressing this. Leaving it open.", id, title)
-	}
-	if how != "" {
-		fmt.Fprintf(&b, "\n\nMerge: %s.", how)
-	}
-	if res.Note != "" {
-		fmt.Fprintf(&b, "\n\n%s", res.Note)
+		if change == "" {
+			change = "The related change"
+		}
+		fmt.Fprintf(&b, "%s merged without addressing this; it stays open.", change)
 	}
 	switch {
 	case res.CodeBy == "":
@@ -529,6 +532,25 @@ func dispositionComment(id, title, how string, res ledger.Resolution) string {
 		b.WriteString("\n\n_Reviewed by the author of the code._")
 	}
 	return b.String()
+}
+
+// changeRef names the change that merged an item as GitHub links it: the pull
+// request drover recorded as #n, else the merge commit's full SHA, else
+// nothing.
+func (s *session) changeRef(id string) string {
+	if n, _ := s.ledger.PR(id); n > 0 {
+		return "#" + strconv.Itoa(n)
+	}
+	head := ""
+	for _, r := range s.ledger.Rows {
+		if r.ID == id && r.MergedHead != "" {
+			head = r.MergedHead
+		}
+	}
+	if len(head) == 40 {
+		return head
+	}
+	return ""
 }
 
 // finishRegister reports what the register says about the merge just recorded:

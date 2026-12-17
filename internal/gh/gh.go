@@ -48,6 +48,9 @@ type Labels struct {
 	// it server-side, so a repository's ordinary backlog is never read at all.
 	FollowUp string
 	Severity string
+	// SeverityNames maps a label the project chose for a rank, lowercased, to
+	// the rank word, for a repository whose own labels carry no prefix.
+	SeverityNames map[string]string
 	// ItemIssues maps a backlog item's issue number to its bare id. A sub-issue
 	// parent names an owner only through it: a parent that is nobody's item
 	// issue is an epic or a tracking issue, and reading it as an owner would
@@ -388,6 +391,15 @@ func CreateLabel(l Labels, lb Label) error {
 	return nil
 }
 
+// DeleteLabel removes a label from the repository, and from every issue that
+// still carries it, so its caller deletes only a label it has just emptied.
+func DeleteLabel(l Labels, name string) error {
+	if _, err := run(l.Dir, l.scope([]string{"label", "delete", name, "--yes"})); err != nil {
+		return fmt.Errorf("delete label %q: %w", name, err)
+	}
+	return nil
+}
+
 // issue resolves one raw issue against the project's label vocabulary.
 //
 // Every read builds its Issue here. A second switch elsewhere would let View
@@ -402,7 +414,9 @@ func (l Labels) issue(r rawIssue) Issue {
 	}
 	for _, name := range r.Labels {
 		is.Labels = append(is.Labels, name.Name)
-		if l.Severity != "" && strings.HasPrefix(name.Name, l.Severity) {
+		if word, ok := l.SeverityNames[strings.ToLower(name.Name)]; ok {
+			is.Severity = word
+		} else if l.Severity != "" && strings.HasPrefix(name.Name, l.Severity) {
 			is.Severity = strings.TrimPrefix(name.Name, l.Severity)
 		}
 	}

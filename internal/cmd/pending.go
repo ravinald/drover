@@ -47,14 +47,11 @@ func listIntake() error {
 		return index.Reason()
 	}
 
-	byKind := map[string]string{}
-	for prefix, kind := range s.cfg.IDs.Namespaces {
-		byKind[kind] = prefix
-	}
+	byLabel := s.kindsByLabel()
 
 	rows := []PendingRow{}
 	for _, is := range index.Issues {
-		kind := matchedKind(is.Labels, byKind)
+		kind := matchedKind(is.Labels, byLabel)
 		if kind == "" {
 			continue
 		}
@@ -80,7 +77,7 @@ func listIntake() error {
 
 	if len(rows) == 0 {
 		fmt.Printf("nothing pending: every open issue matching a namespace (%s) is already an item\n",
-			strings.Join(sortedKeys(byKind), ", "))
+			strings.Join(sortedKeys(byLabel), ", "))
 		return nil
 	}
 	fmt.Println("pending intake — open issues drover could take in:")
@@ -106,11 +103,11 @@ func listIntake() error {
 // It shares namespaceFor's tie-break — the kind that sorts first wins, since a
 // bug carries a stricter definition of done than an enhancement — so the kind
 // shown here is the one intake would allocate against.
-func matchedKind(labels []string, byKind map[string]string) string {
+func matchedKind(labels []string, byLabel map[string]string) string {
 	var matched []string
 	for _, l := range labels {
-		if _, ok := byKind[l]; ok {
-			matched = append(matched, l)
+		if kind, ok := byLabel[strings.ToLower(l)]; ok {
+			matched = append(matched, kind)
 		}
 	}
 	if len(matched) == 0 {

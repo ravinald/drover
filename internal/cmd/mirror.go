@@ -21,7 +21,6 @@ import (
 // which issues are drover's, and a label repeating it could only disagree.
 const (
 	mirrorMember = "drover"
-	mirrorPrefix = "drover:"
 	// stateRunning exists on the tracker alone. A session in progress leaves
 	// nothing workState can read, and "someone is on this" is the one fact a
 	// collaborator browsing issues most needs.
@@ -53,36 +52,89 @@ func asMirror(is gh.Issue) mirrorIssue {
 	return mirrorIssue{Issue: is, Member: slices.Contains(is.Labels, mirrorMember)}
 }
 
-// mirrorLabels is the one map from an item's state to the label its issue
-// carries. A label is a word for a collaborator browsing the tracker, chosen
-// for that reader, so it is looked up here rather than spelled as the prefix
-// plus a state name: the two vocabularies are free to differ, and check's
-// MIRROR DRIFT and MIRROR SHELVED compare against this table and nothing else.
-var mirrorLabels = map[string]string{
-	stateScaffold: mirrorPrefix + "draft",
-	stateReady:    mirrorPrefix + "ready",
-	stateBlocked:  mirrorPrefix + "blocked",
-	stateRunning:  mirrorPrefix + "in-progress",
-	stateRan:      mirrorPrefix + "implemented",
-	stateDone:     mirrorPrefix + "merged",
-	stateShelved:  mirrorPrefix + "deferred",
+// stateRoles maps an item's state to the role [github] state_labels names it
+// by. The label itself is the project's choice (config.StateLabel): a label is
+// a word for a collaborator browsing the tracker, so the two vocabularies are
+// free to differ, and check compares against what this resolves to and
+// nothing else.
+var stateRoles = map[string]string{
+	stateScaffold: "draft",
+	stateReady:    "ready",
+	stateBlocked:  "blocked",
+	stateRunning:  "in-progress",
+	stateRan:      "implemented",
+	stateDone:     "merged",
+	stateShelved:  "deferred",
 }
 
-// mirrorLabel is the label one state renders as. A state outside the table is a
-// state somebody added without deciding its label, and it renders under the
-// prefix rather than vanishing, so MIRROR DRIFT names it instead of passing it.
-func mirrorLabel(state string) string {
-	if l, ok := mirrorLabels[state]; ok {
-		return l
+// stateLabelName is the label one state renders as, "" when the project writes
+// none for it. A state outside the table is a state somebody added without
+// deciding its label, and it renders under drover's prefix rather than
+// vanishing, so check names it instead of passing it.
+func (s *session) stateLabelName(state string) string {
+	role, ok := stateRoles[state]
+	if !ok {
+		return config.LegacyStatePrefix + state
 	}
-	return mirrorPrefix + state
+	name, _ := s.cfg.StateLabel(role)
+	return name
 }
 
-// stateLabels are the drover:<label> labels the issue carries now.
-func (m mirrorIssue) stateLabels() []string {
+// stateLabel is the label one state writes, false when it writes none. A
+// default is created on first use; a label the project named is its own, and
+// is never created, so a repository someone else manages gets no label it did
+// not define.
+func (s *session) stateLabel(state string) (gh.Label, bool) {
+	role, ok := stateRoles[state]
+	if !ok {
+		role = state
+	}
+	name, chosen := s.cfg.StateLabel(role)
+	if !ok {
+		name, chosen = config.LegacyStatePrefix+state, false
+	}
+	if name == "" {
+		return gh.Label{}, false
+	}
+	if chosen {
+		return gh.Label{Name: name}, true
+	}
+	desc := "drover item state: " + role
+	if !strings.HasPrefix(name, config.LegacyStatePrefix) {
+		desc = "Status: " + strings.ReplaceAll(role, "-", " ")
+	}
+	return gh.Label{Name: name, Color: "C5DEF5", Description: desc}, true
+}
+
+// isStateLabel reports whether l is a state label: one the project's mapping
+// writes for any state, or one of drover's own, which a project that renamed
+// its labels still carries until drover labels --relabel moves it.
+func (s *session) isStateLabel(l string) bool {
+	if strings.HasPrefix(l, config.LegacyStatePrefix) {
+		return true
+	}
+	for _, state := range sortedStates() {
+		if name := s.stateLabelName(state); name != "" && strings.EqualFold(name, l) {
+			return true
+		}
+	}
+	return false
+}
+
+func sortedStates() []string {
+	out := make([]string, 0, len(stateRoles))
+	for st := range stateRoles {
+		out = append(out, st)
+	}
+	slices.Sort(out)
+	return out
+}
+
+// stateLabelsOn are the state labels the issue carries now.
+func (s *session) stateLabelsOn(m mirrorIssue) []string {
 	var out []string
 	for _, l := range m.Labels {
-		if strings.HasPrefix(l, mirrorPrefix) {
+		if s.isStateLabel(l) {
 			out = append(out, l)
 		}
 	}
@@ -92,15 +144,21 @@ func (m mirrorIssue) stateLabels() []string {
 // labelFits reports whether the issue's state labels say what the backlog says.
 // in-progress stands for ready or ran: a live session writes nothing workState can
 // see, so check cannot tell a running label that is true from one left behind.
-func (m mirrorIssue) labelFits(state string) bool {
-	got := m.stateLabels()
+// A state that writes no label fits an issue carrying none.
+func (s *session) labelFits(m mirrorIssue, state string) bool {
+	got := s.stateLabelsOn(m)
+	want := s.stateLabelName(state)
+	if want == "" {
+		return len(got) == 0
+	}
 	if len(got) != 1 {
 		return false
 	}
-	if got[0] == mirrorLabel(state) {
+	if strings.EqualFold(got[0], want) {
 		return true
 	}
-	return got[0] == mirrorLabel(stateRunning) && (state == stateReady || state == stateRan)
+	running := s.stateLabelName(stateRunning)
+	return running != "" && strings.EqualFold(got[0], running) && (state == stateReady || state == stateRan)
 }
 
 // missingLinks are the dep issues GitHub does not record this one as blocked by.
@@ -151,12 +209,6 @@ func (s *session) handedOn(it backlog.Item) bool {
 		}
 	}
 	return len(naming) > 1 && s.issueHeir(naming).ID != it.ID
-}
-
-// stateLabel is the label one state renders as, created on first use.
-func stateLabel(state string) gh.Label {
-	name := mirrorLabel(state)
-	return gh.Label{Name: name, Color: "C5DEF5", Description: "drover item state: " + strings.TrimPrefix(name, mirrorPrefix)}
 }
 
 var memberLabel = gh.Label{Name: mirrorMember, Color: "0E8A16",
@@ -380,8 +432,7 @@ func (s *session) mirrorShelved(id backlog.ID, path string) {
 	if !strings.EqualFold(m.State, "OPEN") {
 		return
 	}
-	comment := fmt.Sprintf("%s is shelved: written, and deliberately not going to be done. `drover unshelve %s` brings it back.", bare, bare)
-	if err := gh.CloseNotPlanned(s.labels(), m.Number, comment); err != nil {
+	if err := gh.CloseNotPlanned(s.labels(), m.Number, "Closed as not planned."); err != nil {
 		mirrorWarn("%v", err)
 		return
 	}
@@ -432,7 +483,7 @@ func (s *session) mirrorSync(it backlog.Item, publishing bool) {
 		if !ok {
 			continue
 		}
-		if state, _ := s.workState(dep, logDir); !m.labelFits(state) {
+		if state, _ := s.workState(dep, logDir); !s.labelFits(m, state) {
 			s.writeState(m, dep.ID.Bare(), state)
 		}
 		s.writeLinks(m, dep, false)
@@ -485,7 +536,7 @@ func (s *session) mirrorCarried(it backlog.Item, numbers []int) {
 		// An item id resolves only against the operator's backlog, so the
 		// comment names the carrying issue or says nothing.
 		if own != 0 {
-			body := fmt.Sprintf("Carried by #%d, which resolves it with #%d's change.", own, own)
+			body := fmt.Sprintf("Carried by #%d.", own)
 			if err := gh.Comment(s.labels(), n, body); err != nil {
 				mirrorWarn("%v", err)
 			} else {
@@ -515,7 +566,7 @@ func (s *session) syncCarried(it backlog.Item, state string) {
 		if state == stateDone && !closing[n] {
 			continue
 		}
-		if m, ok := s.carriedIssue(n, id); ok && !m.labelFits(state) {
+		if m, ok := s.carriedIssue(n, id); ok && !s.labelFits(m, state) {
 			s.writeState(m, id, state)
 		}
 	}
@@ -578,43 +629,55 @@ func (s *session) numberedBy(it backlog.Item) bool {
 }
 
 // mirrorRead is what check lists the tracker by: the membership label, or under
-// synced every state label, since synced writes no membership label.
+// synced every state label, since synced writes no membership label. drover's
+// own names are read too, so an issue not yet relabeled is still compared.
 func (s *session) mirrorRead() []string {
 	if !s.cfg.Synced() {
 		return []string{mirrorMember}
 	}
-	names := make([]string, 0, len(mirrorLabels))
-	for _, l := range mirrorLabels {
-		names = append(names, l)
+	seen := map[string]bool{}
+	var names []string
+	for _, state := range sortedStates() {
+		for _, name := range []string{s.stateLabelName(state), config.LegacyStatePrefix + stateRoles[state]} {
+			if name != "" && !seen[name] {
+				seen[name] = true
+				names = append(names, name)
+			}
+		}
 	}
 	slices.Sort(names)
 	return names
 }
 
-// writeState leaves exactly one state label on the issue: state's.
+// writeState leaves at most one state label on the issue: state's, or none
+// when the project writes none for it.
 func (s *session) writeState(m mirrorIssue, id, state string) {
-	want := mirrorLabel(state)
+	want, wanted := s.stateLabel(state)
 	var remove []string
 	have := false
-	for _, l := range m.stateLabels() {
-		if l == want {
+	for _, l := range s.stateLabelsOn(m) {
+		if wanted && strings.EqualFold(l, want.Name) {
 			have = true
 			continue
 		}
 		remove = append(remove, l)
 	}
-	if have && len(remove) == 0 {
+	var add []gh.Label
+	if wanted && !have {
+		add = []gh.Label{want}
+	}
+	if len(add) == 0 && len(remove) == 0 {
 		return
 	}
-	var add []gh.Label
-	if !have {
-		add = []gh.Label{stateLabel(state)}
+	what := want.Name
+	if !wanted {
+		what = "no state label"
 	}
 	if err := gh.EditIssue(s.labels(), m.Number, add, remove, nil); err != nil {
-		mirrorWarn("issue %s is not labeled %s for %s: %v", s.issueRefTo(os.Stderr, m.Number), want, id, err)
+		mirrorWarn("issue %s is not labeled %s for %s: %v", s.issueRefTo(os.Stderr, m.Number), what, id, err)
 		return
 	}
-	fmt.Fprintf(errOut, "  ✓ %s: %s\n", s.issueRefTo(os.Stderr, m.Number), want)
+	fmt.Fprintf(errOut, "  ✓ %s: %s\n", s.issueRefTo(os.Stderr, m.Number), what)
 }
 
 // writeOpen closes or reopens the issue to match whether the item merged.
@@ -622,13 +685,17 @@ func (s *session) writeOpen(m mirrorIssue, id string, done bool) {
 	open := strings.EqualFold(m.State, "OPEN")
 	switch {
 	case done && open:
-		if err := gh.Close(s.labels(), m.Number, id+" finished."); err != nil {
+		comment := "Completed."
+		if change := s.changeRef(id); change != "" {
+			comment = "Fixed by " + change + "."
+		}
+		if err := gh.Close(s.labels(), m.Number, comment); err != nil {
 			mirrorWarn("%v", err)
 			return
 		}
 		fmt.Fprintf(errOut, "  ✓ %s closed: %s is recorded done\n", s.issueRefTo(os.Stderr, m.Number), id)
 	case !done && !open:
-		if err := gh.Reopen(s.labels(), m.Number, id+" is not recorded done, so the work is open again."); err != nil {
+		if err := gh.Reopen(s.labels(), m.Number, "Reopened: the work for this is not finished."); err != nil {
 			mirrorWarn("%v", err)
 			return
 		}

@@ -1223,3 +1223,51 @@ func TestTrackerModeIsRefusedInThePerUserFile(t *testing.T) {
 		t.Fatalf("load = %v, want a refusal naming github.mode", err)
 	}
 }
+
+// Synced writes neutral status: labels by default and the mirror keeps drover's
+// own; a mapping overrides either, "" writes none, and a key naming no role or
+// an empty kind label refuses to load.
+func TestLabelMapping(t *testing.T) {
+	synced := map[string]string{
+		"draft": "status:triage", "ready": "status:ready", "blocked": "status:blocked",
+		"in-progress": "status:in-progress", "implemented": "status:in-review", "merged": "", "deferred": "",
+	}
+	load := func(extra string) (*Config, error) {
+		root := write(t, map[string]string{FileName: minimal + "[frontmatter]\noptional = [\"issue\", \"kind\"]\n[ids]\nnamespaces = { B = \"bug\" }\n[github]\nrepo = \"o/r\"\n" + extra, "go.mod": "module x\n"})
+		return Load(root)
+	}
+	c, err := load("mode = \"synced\"\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for role, want := range synced {
+		if got, chosen := c.StateLabel(role); got != want || chosen {
+			t.Errorf("synced %s = %q (chosen %v), want default %q", role, got, chosen, want)
+		}
+	}
+	c, err = load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := c.StateLabel("in-progress"); got != "drover:in-progress" {
+		t.Errorf("outside synced in-progress = %q, want drover:in-progress", got)
+	}
+	c, err = load("mode = \"synced\"\nstate_labels = { merged = \"done\", ready = \"\" }\nseverity_labels = { high = \"P1\" }\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, chosen := c.StateLabel("merged"); got != "done" || !chosen {
+		t.Errorf("mapped merged = %q (chosen %v)", got, chosen)
+	}
+	if got, chosen := c.StateLabel("ready"); got != "" || !chosen {
+		t.Errorf("ready mapped to none = %q (chosen %v)", got, chosen)
+	}
+	if got, chosen := c.SeverityLabel("high"); got != "P1" || !chosen {
+		t.Errorf("mapped high = %q (chosen %v)", got, chosen)
+	}
+	for _, bad := range []string{"state_labels = { doing = \"wip\" }\n", "kind_labels = { bug = \"\" }\n", "severity_labels = { urgent = \"P0\" }\n"} {
+		if _, err := load(bad); err == nil {
+			t.Errorf("%q loaded, want a refusal", strings.TrimSpace(bad))
+		}
+	}
+}

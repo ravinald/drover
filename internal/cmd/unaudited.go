@@ -204,14 +204,24 @@ func (s *session) labels() gh.Labels {
 			renamed[r.ID], _ = s.ledger.Current(r.ID)
 		}
 	}
+	var sevNames map[string]string
+	for word, name := range s.cfg.GitHub.SeverityLabels {
+		if name != "" {
+			if sevNames == nil {
+				sevNames = map[string]string{}
+			}
+			sevNames[strings.ToLower(name)] = word
+		}
+	}
 	return gh.Labels{
-		FollowUp:   s.cfg.GitHub.FollowUpLabel,
-		Severity:   s.cfg.GitHub.SeverityPrefix,
-		ItemIssues: items,
-		Renamed:    renamed,
-		Limit:      s.cfg.GitHub.PageLimit,
-		Dir:        s.cfg.Root,
-		Repo:       s.cfg.GitHub.Repo,
+		FollowUp:      s.cfg.GitHub.FollowUpLabel,
+		Severity:      s.cfg.GitHub.SeverityPrefix,
+		SeverityNames: sevNames,
+		ItemIssues:    items,
+		Renamed:       renamed,
+		Limit:         s.cfg.GitHub.PageLimit,
+		Dir:           s.cfg.Root,
+		Repo:          s.cfg.GitHub.Repo,
 	}
 }
 

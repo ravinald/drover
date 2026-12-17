@@ -658,6 +658,73 @@ type GitHub struct {
 	// the project's own rules for what an issue says and how. Empty resolves
 	// through IssueGuidancePath to CONTRIBUTING.md when the project has one.
 	IssueGuidance string `toml:"issue_guidance"`
+	// StateLabels, KindLabels and SeverityLabels rename the labels drover
+	// writes on issues. Each maps a role to the repository's label, and "" to
+	// writing none; a role left out keeps the default. A label named here is
+	// the project's, so drover never creates it: on a repository somebody else
+	// manages, adding labels is not drover's call.
+	//
+	// StateLabels is keyed by StateRoles, KindLabels by the kinds [ids]
+	// namespaces declares, SeverityLabels by rank word.
+	StateLabels    map[string]string `toml:"state_labels"`
+	KindLabels     map[string]string `toml:"kind_labels"`
+	SeverityLabels map[string]string `toml:"severity_labels"`
+}
+
+// StateRoles are the item states an issue label can show, in workflow order.
+func StateRoles() []string {
+	return []string{"draft", "ready", "blocked", "in-progress", "implemented", "merged", "deferred"}
+}
+
+// stateDefaults are the labels each state role writes when the project names
+// none. Under synced the issue is public and drover is the operator's tool, so
+// the names say what a contributor needs to know and nothing about drover; a
+// merged or deferred issue is closed, and the close says so. The mirror
+// publishes drover's own view on purpose, so it keeps drover's names.
+func stateDefaults(synced bool) map[string]string {
+	if synced {
+		return map[string]string{
+			"draft": "status:triage", "ready": "status:ready", "blocked": "status:blocked",
+			"in-progress": "status:in-progress", "implemented": "status:in-review",
+			"merged": "", "deferred": "",
+		}
+	}
+	out := map[string]string{}
+	for _, r := range StateRoles() {
+		out[r] = LegacyStatePrefix + r
+	}
+	return out
+}
+
+// LegacyStatePrefix is the prefix of drover's own state labels: what the mirror
+// writes, and what every project wrote before [github.labels] existed.
+const LegacyStatePrefix = "drover:"
+
+// StateLabel is the label a state role writes, "" for none, and whether the
+// project chose it rather than taking the default.
+func (c *Config) StateLabel(role string) (string, bool) {
+	if v, ok := c.GitHub.StateLabels[role]; ok {
+		return v, true
+	}
+	return stateDefaults(c.Synced())[role], false
+}
+
+// KindLabel is the label a kind writes, and whether the project chose it. The
+// default is the kind's own name.
+func (c *Config) KindLabel(kind string) (string, bool) {
+	if v, ok := c.GitHub.KindLabels[kind]; ok && v != "" {
+		return v, true
+	}
+	return kind, false
+}
+
+// SeverityLabel is the label a rank writes, and whether the project chose it.
+// The default is [github] severity_prefix followed by the rank.
+func (c *Config) SeverityLabel(word string) (string, bool) {
+	if v, ok := c.GitHub.SeverityLabels[word]; ok && v != "" {
+		return v, true
+	}
+	return c.GitHub.SeverityPrefix + word, false
 }
 
 // The tracker modes: where work is numbered and who else sees it.
@@ -1471,6 +1538,47 @@ func (c *Config) validateMode(path string) error {
 	return nil
 }
 
+// validateLabels refuses a [github] *_labels key that names no role: a typo there
+// would leave the default label in place with nothing saying the mapping was
+// ignored.
+func (c *Config) validateLabels(path string) error {
+	kinds := map[string]bool{}
+	for _, k := range c.IDs.Namespaces {
+		kinds[k] = true
+	}
+	ranks := []string{"critical", "high", "medium", "low"}
+	for _, t := range []struct {
+		table string
+		got   map[string]string
+		known func(string) bool
+		list  []string
+	}{
+		{"state_labels", c.GitHub.StateLabels, func(k string) bool { return slices.Contains(StateRoles(), k) }, StateRoles()},
+		{"kind_labels", c.GitHub.KindLabels, func(k string) bool { return kinds[k] }, sortedSet(kinds)},
+		{"severity_labels", c.GitHub.SeverityLabels, func(k string) bool { return slices.Contains(ranks, k) }, ranks},
+	} {
+		for k, v := range t.got {
+			if t.table == "kind_labels" && strings.TrimSpace(v) == "" {
+				return fmt.Errorf("%s: github.kind_labels maps %q to no label, and an issue's kind label is how drover tells a bug from a feature: name the repository's label, or drop the key to use %q", path, k, k)
+			}
+			if !t.known(k) && len(t.list) > 0 {
+				return fmt.Errorf("%s: github.%s has %q, which names nothing drover labels (known: %s)",
+					path, t.table, k, strings.Join(t.list, ", "))
+			}
+		}
+	}
+	return nil
+}
+
+func sortedSet(m map[string]bool) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	slices.Sort(out)
+	return out
+}
+
 // validateMirror refuses a mirror drover cannot keep. Publishing writes the new
 // issue number into the item's issue key, and an item that cannot carry the key
 // would be published again by every accept, one duplicate issue per run.
@@ -1738,6 +1846,9 @@ func (c *Config) validate(path string) error {
 		}
 	}
 	if err := c.validateRegister(path); err != nil {
+		return err
+	}
+	if err := c.validateLabels(path); err != nil {
 		return err
 	}
 	if err := c.validateMode(path); err != nil {

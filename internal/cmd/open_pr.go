@@ -46,6 +46,9 @@ type prFacts struct {
 	// closed from here. GitHub's own keyword reads `Closes #1, #2` as one
 	// reference, and `finish` closes on a recorded disposition instead.
 	Closes []int
+	// Own is the item's own issue under synced, where the issue is the item
+	// and the merge closes it; zero otherwise.
+	Own int
 }
 
 // proposal is what open-pr decided.
@@ -143,12 +146,22 @@ func openPRBody(f prFacts) string {
 		b.WriteString("\nBlocked on " + strings.Join(f.BlockedRefs, ", ") +
 			": the merge waits until each has finished.\n")
 	}
-	if len(f.Closes) > 0 {
-		nums := make([]string, 0, len(f.Closes))
-		for _, n := range f.Closes {
-			nums = append(nums, "#"+strconv.Itoa(n))
+	// One keyword per line, each with its own number: GitHub links every one
+	// in the issue's sidebar and timeline. Only the item's own issue under
+	// synced gets Closes, because that issue is the item; every other one is
+	// closed by finish on the disposition its review recorded, and a closing
+	// keyword would close it at the merge whatever the review decided.
+	var refs []string
+	if f.Own > 0 {
+		refs = append(refs, "Closes #"+strconv.Itoa(f.Own))
+	}
+	for _, n := range f.Closes {
+		if n != f.Own {
+			refs = append(refs, "Refs #"+strconv.Itoa(n))
 		}
-		b.WriteString("\nRelated: " + strings.Join(nums, ", ") + "\n")
+	}
+	if len(refs) > 0 {
+		b.WriteString("\n" + strings.Join(refs, "\n") + "\n")
 	}
 	return b.String()
 }
@@ -165,6 +178,9 @@ func (s *session) factsFor(it backlog.Item) prFacts {
 		BlockedOn: backlog.MissingDeps(it, s.done),
 		Closes:    backlog.Ints(it.Get(closesKey)),
 	}
+	if s.cfg.Synced() {
+		f.Own = issueOf(it)
+	}
 	for _, id := range f.BlockedOn {
 		f.BlockedRefs = append(f.BlockedRefs, s.publicRef(id))
 	}
@@ -172,12 +188,16 @@ func (s *session) factsFor(it backlog.Item) prFacts {
 }
 
 // publicRef names an item in text drover publishes: its issue as #n when it has
-// one, its title otherwise, and its id only when neither can be read. The id
-// resolves against a backlog only the operator holds.
+// one, which GitHub links, and its title otherwise. A B, E or F id resolves
+// against a backlog only the operator holds, so it is never the answer; a GH
+// id is its issue's number and is written as one.
 func (s *session) publicRef(id string) string {
 	it, err := s.item(id)
 	if err != nil {
-		return id
+		if parsed, perr := backlog.ParseID(id, s.cfg.Prefixes()); perr == nil && parsed.Prefix == backlog.TrackerPrefix {
+			return "#" + strconv.Itoa(parsed.Num)
+		}
+		return "an unpublished dependency"
 	}
 	if n := issueOf(it); n != 0 {
 		return "#" + strconv.Itoa(n)
@@ -185,7 +205,7 @@ func (s *session) publicRef(id string) string {
 	if t := strings.TrimSpace(it.Title()); t != "" {
 		return "\"" + t + "\""
 	}
-	return id
+	return "an unpublished dependency"
 }
 
 // sinceLastReview is every row an item gained after its most recent review stage

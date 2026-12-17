@@ -493,6 +493,36 @@
         "issue_guidance": {
           "type": "string",
           "description": "The file a session writing issue text reads first: the project's rules for what an issue says and how. Unset is CONTRIBUTING.md when the project has one."
+        },
+        "state_labels": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The label each item state writes on its issue, renamed to the repository's own; an empty string writes none, and drover never creates a label named here. Defaults under synced: status:triage, status:ready, status:blocked, status:in-progress and status:in-review, and none for merged and deferred, whose issues close. Defaults otherwise: drover:<state>. drover labels reports the mapping, --create makes what is missing, --map prints a block to paste.",
+          "properties": {
+            "draft": { "type": "string" },
+            "ready": { "type": "string" },
+            "blocked": { "type": "string" },
+            "in-progress": { "type": "string" },
+            "implemented": { "type": "string" },
+            "merged": { "type": "string" },
+            "deferred": { "type": "string" }
+          }
+        },
+        "kind_labels": {
+          "type": "object",
+          "additionalProperties": { "type": "string" },
+          "description": "A kind [ids] namespaces declares, mapped to the label that marks it on an issue. Default: the kind's own name. drover never creates a label named here."
+        },
+        "severity_labels": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "A severity rank mapped to the label that carries it. Default: severity_prefix followed by the rank. drover never creates a label named here.",
+          "properties": {
+            "critical": { "type": "string" },
+            "high": { "type": "string" },
+            "medium": { "type": "string" },
+            "low": { "type": "string" }
+          }
         }
       }
     },

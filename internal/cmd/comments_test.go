@@ -67,8 +67,8 @@ func TestContinuesNumbersTheSuccessorByTheIssue(t *testing.T) {
 	if creates := callsTo(t, log, "issue create"); len(creates) != 0 {
 		t.Errorf("a successor opened an issue: %q", creates)
 	}
-	if edits := callsTo(t, log, "issue edit"); len(edits) == 0 || !strings.Contains(edits[0], "--add-label drover:draft") || strings.Contains(edits[0]+" ", "--add-label drover ") {
-		t.Errorf("the successor left issue #41 without drover's labels: %q", edits)
+	if edits := callsTo(t, log, "issue edit"); len(edits) == 0 || !strings.Contains(edits[0], "--add-label status:triage") || strings.Contains(edits[0]+" ", "--add-label drover ") {
+		t.Errorf("the successor left issue #41 without its state label: %q", edits)
 	}
 
 	var err error

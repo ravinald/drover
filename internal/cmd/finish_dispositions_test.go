@@ -85,6 +85,7 @@ func TestApplyDispositionsWritesWhatWasRecorded(t *testing.T) {
 			Note: "traced to the handler", Date: ledger.Today()},
 		{ID: "B1", Issue: 100, Disposition: ledger.DispositionPartial, CodeBy: ledger.CodeAgent, Independent: true,
 			Note: "the migration is B2", Date: ledger.Today()},
+		{ID: "B1", Branch: "fix/b1", PR: 203, Date: ledger.Today()},
 	} {
 		if err := ledger.Append(path, row); err != nil {
 			t.Fatal(err)
@@ -99,7 +100,7 @@ func TestApplyDispositionsWritesWhatWasRecorded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.applyDispositions(it, "PR #203")
+	s.applyDispositions(it)
 
 	calls := ghCalls(t, log)
 	if len(calls) != 2 {
@@ -108,11 +109,20 @@ func TestApplyDispositionsWritesWhatWasRecorded(t *testing.T) {
 	if !strings.HasPrefix(calls[0], "issue close 47 ") {
 		t.Errorf("#47 was not closed: %q", calls[0])
 	}
-	if !strings.Contains(calls[0], "PR #203") || !strings.Contains(calls[0], "traced to the handler") {
-		t.Errorf("the close comment carries neither the merge nor the note: %q", calls[0])
+	// The comments are public: the pull request as GitHub links it, and none
+	// of the review's note or the backlog's ids.
+	if !strings.Contains(calls[0], "Fixed by #203.") {
+		t.Errorf("the close comment does not name the pull request as #203: %q", calls[0])
 	}
-	if !strings.HasPrefix(calls[1], "issue comment 100 ") {
-		t.Errorf("#100 was not commented: %q", calls[1])
+	if !strings.HasPrefix(calls[1], "issue comment 100 ") || !strings.Contains(calls[1], "Partly addressed by #203; the rest stays open.") {
+		t.Errorf("#100 was not commented with the pull request: %q", calls[1])
+	}
+	for _, call := range calls {
+		for _, private := range []string{"traced to the handler", "the migration", "B1", "B2", "drover"} {
+			if strings.Contains(call, private) {
+				t.Errorf("a public comment carries %q: %q", private, call)
+			}
+		}
 	}
 	// #103 has no disposition. Nothing may reach it, and nothing may invent one.
 	for _, call := range calls {
@@ -161,7 +171,7 @@ func TestApplyDispositionsSkipsWhatItAlreadyWrote(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		s.applyDispositions(it, "PR #203")
+		s.applyDispositions(it)
 		if got := len(ghCalls(t, log)); got != 1 {
 			t.Fatalf("pass %d: %d gh calls, want 1", pass+1, got)
 		}
@@ -211,7 +221,7 @@ func TestTwoFinishesApplyEachIssueOnce(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				s.applyDispositions(it, "PR #203")
+				s.applyDispositions(it)
 			}
 
 			if calls := ghCalls(t, log); len(calls) != 2 {
@@ -257,7 +267,7 @@ func TestApplyDispositionsLeavesALockedIssueAlone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out := capture(t, func() { s.applyDispositions(it, "PR #203") })
+	out := capture(t, func() { s.applyDispositions(it) })
 	if calls := ghCalls(t, log); len(calls) != 0 {
 		t.Errorf("wrote to an issue another finish holds: %v", calls)
 	}
@@ -304,7 +314,7 @@ func TestApplyDispositionsSurvivesAnUnreachableTracker(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.applyDispositions(it, "PR #203")
+	s.applyDispositions(it)
 
 	l, err := ledger.Load(path)
 	if err != nil {
@@ -389,7 +399,7 @@ func TestFinishWarnsOnAPartialOlderThanTheAmend(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out := capture(t, func() { s.applyDispositions(it, "PR #203") })
+	out := capture(t, func() { s.applyDispositions(it) })
 	warn := strings.Index(out, "#100: partial was recorded before the amend on 2026-10-29")
 	if warn < 0 {
 		t.Fatalf("no warning for the outdated partial:\n%s", out)
