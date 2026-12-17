@@ -55,16 +55,20 @@ dist:
 	done
 	cd dist && shasum -a 256 $(BIN)_* > checksums.txt
 
-# internal/cmd takes 436-573s on an idle host, and `drive --jobs 2` runs gates
-# side by side, so under load it overruns go test's 10-minute default and the
+# Even split into shards, internal/cmd's slowest shard takes over three minutes
+# on a loaded host, and `drive --jobs 2` runs gates side by side, so under load
+# a run can overrun go test's 10-minute default and the
 # timeout panic reads as a test failure. A caller's TEST_TIMEOUT=... or
 # GOFLAGS=-timeout=... still wins: go applies GOFLAGS before the command line,
 # so the flag is left off whenever GOFLAGS already names a timeout.
 TEST_TIMEOUT ?= 20m
 TIMEOUT_FLAG := $(if $(findstring timeout,$(GOFLAGS)),,-timeout=$(TEST_TIMEOUT))
 
+# internal/cmd runs as several processes side by side (TEST_SHARDS=n to pick
+# how many): run serially it holds one core for about ten minutes. The script
+# says why it splits processes rather than marking tests parallel.
 test:
-	go test $(TIMEOUT_FLAG) ./...
+	scripts/test-shards.sh $(TIMEOUT_FLAG)
 # `go test` keys its cache on the test binary and the files the test opens; a
 # child process's inputs are invisible to it, so the `git tag` this one reads is
 # not a cache input. A tag created after a passing run returns that run's

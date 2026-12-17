@@ -8,7 +8,8 @@ By participating here you agree to the [Code of Conduct](CODE_OF_CONDUCT.md).
 make build && make check
 ```
 
-`make check` is `lint test vuln example`: `golangci-lint run`, `go test ./...`, `govulncheck ./...`, then `drover check` on `examples/`.
+`make check` is `lint test vuln example`: `golangci-lint run`, the tests, `govulncheck ./...`, then `drover check` on `examples/`.
+`make test` runs `go test` on every package, with `internal/cmd` split across one process per core (at most 12) by `scripts/test-shards.sh`; `TEST_SHARDS=n` picks the count.
 Build comes first and separately, because a lint failure on a tree that will not compile buries the compiler error under a hundred lines that all have the same cause.
 
 That string is not this document's invention.
