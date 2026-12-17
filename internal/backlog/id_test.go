@@ -141,3 +141,31 @@ func TestAllZeroIDIsARangeError(t *testing.T) {
 		t.Errorf("ParseID(\"B00\") = %v, want a range error", err)
 	}
 }
+
+func TestTrackerSuccessorIDs(t *testing.T) {
+	withGH := append([]string{TrackerPrefix}, prefixes...)
+	for bare, stem := range map[string]string{"GH450": "GH450", "GH450.1": "GH450.1", "GH7.12": "GH07.12"} {
+		id, err := ParseID(bare, withGH)
+		if err != nil {
+			t.Fatalf("ParseID(%q): %v", bare, err)
+		}
+		if id.Bare() != bare || id.Stem() != stem {
+			t.Errorf("ParseID(%q) renders %q / %q, want %q / %q", bare, id.Bare(), id.Stem(), bare, stem)
+		}
+		back, err := ParseStem(stem, withGH)
+		if err != nil || back != id {
+			t.Errorf("ParseStem(%q) = %+v, %v; want %+v", stem, back, err, id)
+		}
+	}
+	for _, s := range []string{"GH450.0", "GH450.01", "GH450.", "GH450.x", "GH450.1.2", "B4.1", "4.1"} {
+		if id, err := ParseID(s, withGH); err == nil {
+			t.Errorf("ParseID(%q) = %+v, want error", s, id)
+		}
+	}
+	nine, _ := ParseID("GH450.9", withGH)
+	ten, _ := ParseID("GH450.10", withGH)
+	bare, _ := ParseID("GH450", withGH)
+	if !nine.Less(ten) || !bare.Less(nine) {
+		t.Errorf("want GH450 < GH450.9 < GH450.10")
+	}
+}

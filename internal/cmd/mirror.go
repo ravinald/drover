@@ -134,6 +134,25 @@ func issueOf(it backlog.Item) int {
 	return n
 }
 
+// handedOn reports whether another item now speaks for its issue on the
+// tracker. One issue can carry several items once new --continues has written
+// a successor, and each would otherwise write its own state label and open
+// state there, the merged one closing what the open one reopens. issueHeir
+// says which one speaks.
+func (s *session) handedOn(it backlog.Item) bool {
+	n := issueOf(it)
+	if n == 0 {
+		return false
+	}
+	var naming []backlog.Item
+	for _, other := range s.backlog.Items {
+		if issueOf(other) == n {
+			naming = append(naming, other)
+		}
+	}
+	return len(naming) > 1 && s.issueHeir(naming).ID != it.ID
+}
+
 // stateLabel is the label one state renders as, created on first use.
 func stateLabel(state string) gh.Label {
 	name := mirrorLabel(state)
@@ -457,7 +476,7 @@ func (s *session) reportMirror(it backlog.Item) {
 // rewriting anything on it would replace somebody's words with drover's.
 func (s *session) mirrored(it backlog.Item) (mirrorIssue, bool) {
 	number := issueOf(it)
-	if !s.mirroring() || number == 0 {
+	if !s.mirroring() || number == 0 || s.handedOn(it) {
 		return mirrorIssue{}, false
 	}
 	is, err := gh.ViewLinked(s.labels(), number)

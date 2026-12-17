@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -79,6 +80,9 @@ type CheckReport struct {
 	// present only under [backlog] mirror = "github" when the read failed or
 	// stopped at the page limit. Prose: never key on it.
 	MirrorNote string `json:"mirror_note,omitempty"`
+	// IssueNote is why the open issues were not read for comments and reopens,
+	// or read only to the page limit. Prose: never key on it.
+	IssueNote string `json:"issue_note,omitempty"`
 }
 
 // The states check reports the register in. One field with members rather than
@@ -223,6 +227,16 @@ wording, so never match on it.
                       edited by hand
   UNLABELED           [github] mode = "synced" and a GH item's issue lacks the
                       drover label or the label for the item's kind
+  ISSUE COMMENTS      someone other than the account gh runs as commented on an
+                      open issue an item names since drover comments <id> --seen
+                      last recorded it read. drover never reads an issue back into
+                      an item, so this is where what they wrote surfaces
+  OPEN REMAINDER      an open issue whose every item has merged, the last of them
+                      recording it partial: work is left and no item carries it.
+                      drover new <kind> <title> --continues <id> does
+  OPEN AFTER MERGE    an open issue whose every item has merged, the last of them
+                      recording it fixed or closing it through the mirror: someone
+                      reopened it, or the close never reached the tracker
   MIRROR SHELVED      a shelved body names a mirrored issue that is still open or
                       lacks the drover:deferred label: a tracker write shelve could
                       not make. drover unshelve <id>, then drover shelve <id>,
@@ -542,6 +556,9 @@ func renderCheck(w io.Writer, rep CheckReport) {
 	}
 	if rep.MirrorNote != "" {
 		fmt.Fprintf(w, "%s %s\n", sgr("note:", pal.Warn, tint), rep.MirrorNote)
+	}
+	if rep.IssueNote != "" {
+		fmt.Fprintf(w, "%s %s\n", sgr("note:", pal.Warn, tint), rep.IssueNote)
 	}
 	// Ahead of the result line, because it says the result is a floor.
 	if rep.Stopped != "" {
@@ -1080,6 +1097,7 @@ func (s *session) checkReport() CheckReport {
 	// judged: what to do about a dormant row stays a human's call.
 	s.addRegister(&rep)
 	s.addMirror(&rep, add)
+	s.addIssueActivity(&rep, add)
 	s.addInstructions(add)
 	s.addBranchOverlaps(add)
 	rep.Overlaps = s.rangeOverlaps()
@@ -1140,6 +1158,7 @@ func (s *session) addMirror(rep *CheckReport, add func(Finding)) {
 	for _, it := range s.backlog.Items {
 		id := it.ID.Bare()
 		switch {
+		case issueOf(it) != 0 && s.handedOn(it):
 		case issueOf(it) != 0:
 			mirrored = append(mirrored, it)
 		case s.isScaffold(it), !s.publishing():
@@ -1295,10 +1314,10 @@ func (s *session) mirrorBehind(it backlog.Item, m mirrorIssue, logDir string) []
 		}
 		behind = append(behind, fmt.Sprintf("carries %s where the item is %s", have, state))
 	}
-	switch open := strings.EqualFold(m.State, "OPEN"); {
-	case state == stateDone && open:
-		behind = append(behind, "is open though the item merged")
-	case state != stateDone && !open:
+	// Open after the merge is OPEN AFTER MERGE's: from here it reads the same
+	// as a close that failed, and the remedy accept gives would close an issue
+	// somebody reopened on purpose.
+	if state != stateDone && !strings.EqualFold(m.State, "OPEN") {
 		behind = append(behind, "is closed though the item has not merged")
 	}
 	deps, _ := s.depIssues(it)
@@ -2152,6 +2171,104 @@ func (s *session) overrideDiffs(w io.Writer, color bool) {
 			}
 			fmt.Fprintf(w, "--- %s (the override's base)\n+++ %s (today's default)\n", b.Recorded, b.Current)
 			fmt.Fprintf(w, "%s", renderDiff(lineDiff(was, current[b.Block].Default), color))
+		}
+	}
+}
+
+// issueHeir is the item that speaks for an issue several items name: the
+// first unmerged one in id order, or, when all have merged, the last.
+func (s *session) issueHeir(items []backlog.Item) backlog.Item {
+	sorted := append([]backlog.Item(nil), items...)
+	sort.Slice(sorted, func(i, j int) bool { return sorted[i].ID.Less(sorted[j].ID) })
+	for _, it := range sorted {
+		if !s.done(it.ID.Bare()) {
+			return it
+		}
+	}
+	return sorted[len(sorted)-1]
+}
+
+// addIssueActivity reports what happened on the tracker that drover never
+// reads back: comments on an item's issue, and an issue still open after every
+// item naming it merged.
+//
+// One read of every open issue, so it degrades the way ORPHANED FOLLOW-UP
+// does: a tracker drover cannot reach is a note and never a finding. A closed
+// issue is not in the read, so a comment on one goes unreported; reopening it
+// is what brings it back.
+//
+// An issue whose items all merged is reported only where a merge recorded
+// closing it, fixed or a mirror's close, or left it partial. An issue merely
+// named in a closes key with nothing recorded is NO DISPOSITION's, and one
+// recorded unrelated was never the item's to carry.
+func (s *session) addIssueActivity(rep *CheckReport, add func(Finding)) {
+	if s.cfg.TrackerMode() == config.ModeLocal {
+		return
+	}
+	named := map[int][]backlog.Item{}
+	for _, it := range s.backlog.Items {
+		if s.isScaffold(it) && !s.done(it.ID.Bare()) && issueOf(it) == 0 {
+			continue
+		}
+		for _, n := range issuesOf(it) {
+			named[n] = append(named[n], it)
+		}
+	}
+	if len(named) == 0 {
+		return
+	}
+	open, truncated, err := gh.OpenActivity(s.labels())
+	if err != nil {
+		rep.IssueNote = fmt.Sprintf("the open issues were not read, so no comment or reopened issue was checked: %v", err)
+		return
+	}
+	if truncated {
+		rep.IssueNote = fmt.Sprintf("the open issues hit the %d-issue page limit, so an issue past it went unchecked", s.cfg.GitHub.PageLimit)
+	}
+	sort.Slice(open, func(i, j int) bool { return open[i].Number < open[j].Number })
+	for _, a := range open {
+		items := named[a.Number]
+		if len(items) == 0 {
+			continue
+		}
+		heir := s.issueHeir(items)
+		id, path := heir.ID.Bare(), rel(s.cfg.Root, heir.Path)
+		if news := a.Since(s.ledger.SeenThrough(a.Number)); len(news) > 0 {
+			last := news[len(news)-1]
+			add(Finding{
+				Kind: "ISSUE COMMENTS",
+				Message: fmt.Sprintf("#%d has %d %s since the operator last read it, the latest by %s on %s",
+					a.Number, len(news), plural(len(news), "comment", "comments"), last.Author, last.At.Local().Format(time.DateOnly)),
+				Detail: fmt.Sprintf("drover comments %s prints them; --seen records them read", id),
+				Path:   path, ID: id,
+			})
+		}
+		if !s.done(id) {
+			continue
+		}
+		kind := s.kindOf(heir)
+		if kind == "" {
+			kind = "{kind}"
+		}
+		carry := fmt.Sprintf("drover new %s {title} --continues %s carries the work on", kind, id)
+		res, _ := s.ledger.Resolution(id, a.Number)
+		switch {
+		case res.Disposition == ledger.DispositionPartial:
+			add(Finding{
+				Kind:    "OPEN REMAINDER",
+				Message: fmt.Sprintf("#%d is open with work left: %s merged and recorded it partial, and no open item names it", a.Number, id),
+				Detail:  carry + "; drover comments " + id + " shows what was said since",
+				Path:    path, ID: id,
+			})
+		case res.Applied == ledger.AppliedClosed, res.Disposition == ledger.DispositionSatisfied,
+			res.Disposition == "" && s.mirroring() && issueOf(heir) == a.Number:
+			add(Finding{
+				Kind:    "OPEN AFTER MERGE",
+				Message: fmt.Sprintf("#%d is open, and %s, which closes it, has merged with no open item naming it", a.Number, id),
+				Detail: fmt.Sprintf("reopened by someone: %s, and drover comments %s shows why. A close that never reached the tracker: drover finish %s retries it",
+					carry, id, id),
+				Path: path, ID: id,
+			})
 		}
 	}
 }

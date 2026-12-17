@@ -271,7 +271,7 @@ drover check
 Exit 0 clean, exit 2 on findings, exit 1 if it could not run the validation at all.
 Put it in CI; run it after any rename.
 
-Findings are `NO BACKLOG`, `NO SHELF`, `SHELF IS BACKLOG`, `NO VERIFY`, `UNDECLARED KEY`, `NO REQUIREMENTS`, `UNREADABLE`, `BAD VALUE`, `BAD RUNNER`, `BRIDGE SIGNED OUT`, `BRIDGE UNREACHABLE`, `BRIDGE VERSION`, `BAD LEDGER`, `ORPHAN ROW`, `SHELF CLASH`, `MISSING DEP`, `BAD DEPS`, `BRANCH CYCLE`, `MISSING REPORT`, `BAD REGISTER`, `NO LABEL`, `NO REGISTER`, `DUPLICATE ISSUE`, `ORPHANED FOLLOW-UP`, `NO CLOSES KEY`, `UNLINKED`, `NO DISPOSITION`, `UNMIRRORED`, `MIRROR DRIFT`, `MIRROR STALE`, `MIRROR SHELVED`, `UNLABELED`, `STALE CONFIG`, `SUPERVISOR UNSET`, `BAD TEMPLATE`, `WHOLE TEMPLATE`, `STALE OVERRIDE`, `STALE BLOCK`, `STALE POLICY`, `BAD ADDENDUM`, `NO POINTER`, `NOT IN WORKTREE`, `BAD MARKERS`, `PROTECTED UNMATCHED`, `SEQUENCE CLASH`, `NO SIGNER`, `SESSION MARKER`, `PLACEHOLDER`, `HOLD MARKER`, `LIVE REQUIREMENT`, `BROAD CITATION`, `HAND EDITED`, `UNREVIEWED MERGE` and `BRANCH OVERLAP`.
+Findings are `NO BACKLOG`, `NO SHELF`, `SHELF IS BACKLOG`, `NO VERIFY`, `UNDECLARED KEY`, `NO REQUIREMENTS`, `UNREADABLE`, `BAD VALUE`, `BAD RUNNER`, `BRIDGE SIGNED OUT`, `BRIDGE UNREACHABLE`, `BRIDGE VERSION`, `BAD LEDGER`, `ORPHAN ROW`, `SHELF CLASH`, `MISSING DEP`, `BAD DEPS`, `BRANCH CYCLE`, `MISSING REPORT`, `BAD REGISTER`, `NO LABEL`, `NO REGISTER`, `DUPLICATE ISSUE`, `ORPHANED FOLLOW-UP`, `NO CLOSES KEY`, `UNLINKED`, `NO DISPOSITION`, `UNMIRRORED`, `MIRROR DRIFT`, `MIRROR STALE`, `MIRROR SHELVED`, `UNLABELED`, `ISSUE COMMENTS`, `OPEN REMAINDER`, `OPEN AFTER MERGE`, `STALE CONFIG`, `SUPERVISOR UNSET`, `BAD TEMPLATE`, `WHOLE TEMPLATE`, `STALE OVERRIDE`, `STALE BLOCK`, `STALE POLICY`, `BAD ADDENDUM`, `NO POINTER`, `NOT IN WORKTREE`, `BAD MARKERS`, `PROTECTED UNMATCHED`, `SEQUENCE CLASH`, `NO SIGNER`, `SESSION MARKER`, `PLACEHOLDER`, `HOLD MARKER`, `LIVE REQUIREMENT`, `BROAD CITATION`, `HAND EDITED`, `UNREVIEWED MERGE` and `BRANCH OVERLAP`.
 [Concepts](concepts.md#validation) says what each means.
 
 Then see where the item sits:
@@ -977,6 +977,19 @@ An issue nobody judged is named and skipped, never guessed at.
 The applied rows make a second `finish` a no-op, and a tracker that cannot be reached costs the tracker write rather than the finish.
 `drover check` reports `NO DISPOSITION` for anything still unanswered after the merge.
 The full model, and why the pull request's own `Closes #N` keywords are not enough, is in [issue dispositions](concepts.md#issue-dispositions).
+
+An issue left `partial`, or reopened after its close, still has work in it after the item merged.
+The merged item stays as it shipped; the rest is a new item that continues it:
+
+```text
+drover comments 2                                  # what was said on the issue since you last read it
+drover new feature "the migration" --continues 2    # names the same issue; show links the two
+drover comments 2 --seen                           # record the comments read
+```
+
+`drover check` reports `OPEN REMAINDER` and `OPEN AFTER MERGE` while no open item carries such an issue, and `ISSUE COMMENTS` for comments nobody recorded reading.
+Under synced the new item is numbered by the issue: `GH450.1` continues `GH450`.
+The full model is in [work left after a merge](concepts.md#work-left-after-a-merge).
 
 ### Commits merged after the last review
 

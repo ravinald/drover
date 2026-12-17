@@ -130,6 +130,15 @@ var refusalCases = map[string][]refusalCase{
 			return refuse(t, "link", "B1", "47")
 		},
 	}},
+	"comments": {{
+		why: "a launched session may not record comments read",
+		run: func(t *testing.T) error {
+			t.Cleanup(func() { commentsSeen = false })
+			t.Chdir(closesProject(t))
+			t.Setenv(runner.EnvActor, runner.ActorAgent)
+			return refuse(t, "comments", "B1", "--seen")
+		},
+	}},
 	"resolve": {{
 		why: "the item's closes key does not name that issue",
 		run: func(t *testing.T) error {

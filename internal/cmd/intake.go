@@ -426,6 +426,13 @@ func (s *session) mint(prefix string, issueNum int, slug, body string, origin le
 			return backlog.ID{}, "", fmt.Errorf("an id under %s needs the issue number it names", prefix)
 		}
 		id = backlog.ID{Prefix: prefix, Num: issueNum}
+		if origin.Continues != "" {
+			seq, err := s.nextSeq(issueNum)
+			if err != nil {
+				return backlog.ID{}, "", err
+			}
+			id.Seq = seq
+		}
 		if path, taken := s.idTaken(id); taken {
 			return backlog.ID{}, "", Refusal{fmt.Errorf("%s is already written at %s: issue #%d has its item", id.Bare(), rel(s.cfg.Root, path), issueNum)}
 		}
@@ -566,6 +573,47 @@ func (s *session) highestIDs() (map[string]int, error) {
 		}
 	}
 	return highest, nil
+}
+
+// nextSeq is the successor number the next item on issue n takes: one past
+// the highest GH<n> or GH<n>.<k> any body, shelved body or ledger row holds,
+// or 0, the bare GH<n>, when none does because the issue's earlier work ran
+// under a namespace id. Read fresh under mint's lock, for highestIDs's reason;
+// the ledger counts as well, because a body deleted by hand still spent its id
+// on every row naming it.
+func (s *session) nextSeq(n int) (int, error) {
+	prefixes := s.cfg.Prefixes()
+	c, err := backlog.Load(s.cfg.Abs(s.cfg.Paths.Backlog), prefixes, s.cfg)
+	if err != nil {
+		return 0, err
+	}
+	shelf, err := backlog.LoadShelf(s.cfg.Abs(s.cfg.Paths.Shelf), prefixes)
+	if err != nil {
+		return 0, err
+	}
+	next := 0
+	raise := func(id backlog.ID) {
+		if id.Prefix == config.TrackerPrefix && id.Num == n && id.Seq+1 > next {
+			next = id.Seq + 1
+		}
+	}
+	for _, it := range c.Items {
+		raise(it.ID)
+	}
+	for _, b := range c.Broken {
+		if id, ok := b.ID(prefixes); ok {
+			raise(id)
+		}
+	}
+	for _, id := range shelf.IDs() {
+		raise(id)
+	}
+	for _, bare := range s.ledger.IDs() {
+		if id, err := backlog.ParseID(bare, prefixes); err == nil {
+			raise(id)
+		}
+	}
+	return next, nil
 }
 
 // scaffold is scaffoldBody plus the issue text, quoted as evidence rather than

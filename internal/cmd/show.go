@@ -127,7 +127,12 @@ type Show struct {
 	// writes into the new item's body: the one it came out of, and each one
 	// split out of it.
 	Splits []ShowSplit `json:"splits,omitempty"`
-	Reqs   int         `json:"requirements"`
+	// Continues is the merged item whose issue this one carries on, and
+	// ContinuedBy every item carrying this one's issue on, both from origin
+	// rows written by new --continues.
+	Continues   string   `json:"continues,omitempty"`
+	ContinuedBy []string `json:"continued_by,omitempty"`
+	Reqs        int      `json:"requirements"`
 	// Operator is every [operator] requirement, each saying whether the
 	// operator has attested it. A pending one holds the merge.
 	Operator []ShowOperator `json:"operator,omitempty"`
@@ -441,6 +446,10 @@ the same text as body.`,
 			})
 		}
 		sh.Splits = s.splitsOf(it)
+		if p := s.ledger.Provenance(it.ID.Bare()); p.Origin != nil {
+			sh.Continues = p.Origin.Origin.Continues
+		}
+		sh.ContinuedBy = s.ledger.Successors(it.ID.Bare())
 		for _, r := range s.ledger.Rows {
 			if r.ID == id && r.Level != "" {
 				sh.Audits = append(sh.Audits, r)
@@ -559,6 +568,12 @@ func (sh Show) print(cfg *config.Config) {
 		}
 	}
 
+	if sh.Continues != "" {
+		fmt.Printf("  continues  %s, merged; this item carries its issue on\n", sh.Continues)
+	}
+	if len(sh.ContinuedBy) > 0 {
+		fmt.Printf("  continued  by %s, which %s its issue on\n", strings.Join(sh.ContinuedBy, ", "), plural(len(sh.ContinuedBy), "carries", "carry"))
+	}
 	for i, sp := range sh.Splits {
 		label := "  split      "
 		if i > 0 {
