@@ -154,7 +154,7 @@ which names where a different defect was found.`,
 		seed := map[string]string{s.cfg.Severity.Key: rank}
 		mintNum := 0
 		if prior != nil {
-			if n := issueOf(*prior); n != 0 {
+			if n := s.leftIssue(*prior); n != 0 {
 				seed["issue"] = strconv.Itoa(n)
 				if s.cfg.Synced() {
 					prefix, mintNum = config.TrackerPrefix, n
@@ -241,10 +241,39 @@ func (s *session) continued() (*backlog.Item, error) {
 	if !s.done(id) {
 		return nil, Refusal{fmt.Errorf("%s has not merged, so the work left on its issue is still its own: drover request-changes %s -f {file} sends it back to the branch", id, id)}
 	}
-	if s.cfg.Synced() && issueOf(prior) == 0 {
+	if len(issuesOf(prior)) > 1 && s.leftIssue(prior) == 0 {
+		return nil, Refusal{fmt.Errorf("%s names several issues and records no single one partial, so which one carries on is not drover's to guess: drover resolve %s {issue} partial names it",
+			id, id)}
+	}
+	if s.cfg.Synced() && s.leftIssue(prior) == 0 {
 		return nil, Refusal{fmt.Errorf("%s names no issue, and under synced an item is numbered by one: drover new {kind} {title} --issue-body {file} opens it", id)}
 	}
 	return &prior, nil
+}
+
+// leftIssue is the issue a merged item left work on: its issue key, else the
+// one issue its closes key names, else the one of several it recorded
+// partial. 0 when none or more than one qualifies. An item written by hand
+// names what it resolves in closes alone, so reading the issue key only
+// would refuse every such item.
+func (s *session) leftIssue(it backlog.Item) int {
+	if n := issueOf(it); n != 0 {
+		return n
+	}
+	all := issuesOf(it)
+	if len(all) == 1 {
+		return all[0]
+	}
+	left := 0
+	for _, n := range all {
+		if r, ok := s.ledger.Resolution(it.ID.Bare(), n); ok && r.Disposition == ledger.DispositionPartial {
+			if left != 0 {
+				return 0
+			}
+			left = n
+		}
+	}
+	return left
 }
 
 // refuseUnmerged refuses to file a finding against an item that has not merged.

@@ -201,3 +201,43 @@ func TestCheckReportsWhatTheTrackerSaid(t *testing.T) {
 		t.Errorf("a remainder an open item carries is still reported:\n%s", out)
 	}
 }
+
+// An item written by hand names its issue in closes alone; that is the issue
+// its successor carries on, and of several, the one recorded partial.
+func TestContinuesReadsTheClosesKey(t *testing.T) {
+	resetNewFlags(t)
+	dir := syncedProject(t)
+	stubTrackerGH(t)
+	writeFile(t, filepath.Join(dir, "work", "B01-one.md"),
+		"---\ntitle: One\ndeps:\nkind: bug\ncloses: 41\n---\n\nRequirements:\n\n1. Do it.\n")
+	writeFile(t, filepath.Join(dir, "work", "B02-two.md"),
+		"---\ntitle: Two\ndeps:\nkind: bug\ncloses: 42 43\n---\n\nRequirements:\n\n1. Do it.\n")
+	markMerged(t, dir, "B1")
+	markMerged(t, dir, "B2")
+
+	var err error
+	capture(t, func() { err = execute(t, "new", "bug", "rest of one", "--continues", "B1") })
+	newContinues = ""
+	if err != nil {
+		t.Fatalf("closes alone: %v", err)
+	}
+	if body := readFile(t, filepath.Join(dir, "work", "GH41-rest-of-one.md")); !strings.Contains(body, "\nissue: 41\n") {
+		t.Errorf("the successor:\n%s", body)
+	}
+
+	capture(t, func() { err = execute(t, "new", "bug", "rest of two", "--continues", "B2") })
+	newContinues = ""
+	if Code(err) != 3 || !strings.Contains(err.Error(), "drover resolve B2") {
+		t.Fatalf("two issues, none partial: exit %d, %v", Code(err), err)
+	}
+	if err := ledger.Append(filepath.Join(dir, "ledger.jsonl"), ledger.Row{ID: "B2", Issue: 43, Disposition: ledger.DispositionPartial, Date: "2026-12-11"}); err != nil {
+		t.Fatal(err)
+	}
+	capture(t, func() { err = execute(t, "new", "bug", "rest of two", "--continues", "B2") })
+	if err != nil {
+		t.Fatalf("one of two partial: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "work", "GH43-rest-of-two.md")); err != nil {
+		t.Errorf("want GH43 for the partial issue: %v (have %v)", err, workFiles(t, dir))
+	}
+}
