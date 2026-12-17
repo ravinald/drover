@@ -221,7 +221,7 @@ wording, so never match on it.
                       An unaccepted item is exempt: its list is being redrafted
   MIRROR STALE        [backlog] mirror = "github" and a mirrored issue's drover: state
                       label, open or closed state, or blocked-by links lag the
-                      backlog, an unaccepted item's included: a tracker write that
+                      backlog (unaccepted items included): a tracker write that
                       accept, unaccept, split, run, finish, mark-merged,
                       unmark-merged or unshelve could not make, or a deps: line
                       edited by hand

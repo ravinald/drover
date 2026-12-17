@@ -1,6 +1,6 @@
 # Example configurations
 
-Two projects drover has driven for months, described by shape rather than by name.
+Two projects drover has driven for months, described by structure rather than by name.
 They sit at opposite ends of one decision, how much of CI the verify command repeats, and each one hit a gap drover has since closed or a key it now documents.
 Read the one closer to your project, then [Configuration](configuration.md) for every key either of them leaves at its default.
 

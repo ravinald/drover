@@ -33,7 +33,7 @@ reporting the comments printed here. A comment posted after that read is new
 again. It is the operator's to record, so a session drover launched is refused
 it.`,
 	Example: `  drover comments GH450           # what was said on #450 since the last --seen
-  drover comments F135 --seen     # print, then record them read`,
+  drover comments GH450 --seen    # print, then record them read`,
 	Args: needID("comments <id> [--seen]"),
 	RunE: func(_ *cobra.Command, args []string) error {
 		if commentsSeen {

@@ -53,34 +53,38 @@ text everyone on the tracker reads: public, so nothing private, and usually far
 shorter than the item. drover reads the repository's labels and its
 .github/ISSUE_TEMPLATE live, picks the template whose labels carry <kind>,
 refuses text that leaves a required form field unanswered, and opens the issue
-with the template's labels, the kind label and the severity label. Then it
+with the template's labels, the kind label, and the severity label. Then it
 writes the item, naming the issue.
 
-Under [github] mode = "synced" the flag is required and the item takes the
-issue's number: issue #340 is GH340. Under hybrid it is optional and the item
-keeps a namespace id. A project with no tracker refuses it. When the tracker
-refuses, nothing is written on either side; when the issue opens and the body
-then cannot be written, the refusal names the issue and the intake that
-recovers it.
+Under [github] mode = "synced" the flag is required, unless --continues names
+the issue instead, and the item takes the issue's number: issue #340 is GH340.
+Under hybrid it is optional and the item keeps a namespace id. A project with
+no tracker refuses it. When the tracker refuses, nothing is written on either
+side; when the issue opens and the body then cannot be written, the refusal
+names the issue and the intake that recovers it.
 
---continues names a merged item whose issue still has work in it: the issue
-was reopened, or the item recorded it partial. A merged item's requirements are
+--continues names a merged item whose issue still has work in it: the issue was
+reopened, or the item recorded it partial. A merged item's requirements are
 what its audit measured, so the work left is a new item rather than an amend,
-and the old one keeps its history. The new item names the same issue, its body
-names the item it continues, and its origin row records the link, which show
-prints on both. Under synced it is numbered by the issue as well, with a
-successor number: the first item on #450 is GH450 and the next GH450.1. No
-issue is opened, so --issue-body is refused beside it, and so is --found-in,
-which names where a different defect was found.`,
+and the old one keeps its history. The issue is the old item's issue key, else
+the one issue its closes key names, else the one of several it recorded
+partial; several with none recorded partial is refused, naming the drover
+resolve that settles it. The new item names that issue, its body names the item
+it continues, and its origin row records the link, which show prints on both.
+Under synced it is numbered by the issue as well, with a successor number: the
+first item on #450 is GH450 and the next GH450.1, and the issue gets its state
+label, plus the kind and severity labels where it lacks them, without its body
+being written. No issue is opened, so --issue-body is refused beside it, and so
+is --found-in, which names where a different defect was found.`,
 	Example: `  drover new bug "the resolver drops a trailing dot"
   drover new feature "publish a release binary" --sev H
-  drover new bug "re-vet skips proxy-cached objects" --found-in F41 -f -   # a gap in merged F41, described on stdin
+  drover new bug "a retry skips cached entries" --found-in F12 -f -       # a gap in merged F12, described on stdin
 
   Then write the requirements and accept them:
     $EDITOR .drover/backlog/B14-the-resolver-drops-a-trailing-dot.md
     drover accept B14
 
-  drover new bug "token sign-in refused behind a proxy" --issue-body issue.md   # issue first, then GH<n>
+  drover new bug "sign-in fails behind a proxy" --issue-body issue.md         # issue first, then GH<n>
   drover new feature "hosts with no fetch in the window" --continues GH450        # GH450.1, on #450
 
   --sev seeds the frontmatter rank. Omitted, a bug scaffolds M and everything

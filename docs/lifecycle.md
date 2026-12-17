@@ -115,10 +115,10 @@ Under [`[github] mode = "synced"`](concepts.md#tracker-modes) the issue comes fi
 
 ```bash
 $EDITOR issue.md                                         # public text, answering the repository's issue form
-drover new bug "sign-in refused behind a proxy" --issue-body issue.md
+drover new bug "a retry drops the auth header" --issue-body issue.md
 ```
 
-drover selects the `.github/ISSUE_TEMPLATE` form whose labels carry the kind, refuses text that leaves a required field unanswered, opens the issue with the form's labels, the kind label and the severity label, and writes the item as `GH<n>` under the issue's number.
+drover selects the `.github/ISSUE_TEMPLATE` form whose labels carry the kind, refuses text that leaves a required field unanswered, opens the issue with the form's labels, the kind label, and the severity label, and writes the item as `GH<n>` under the issue's number.
 The item is then drafted and accepted as any other, and may say far more than the issue does.
 `--issue-body` works under `hybrid` too, where it opens the issue and the item keeps a namespace id naming it in `issue:`.
 
@@ -235,7 +235,8 @@ It is the operator's: it refuses inside any session drover launched, supervisor 
 
 An amend changes what the next review measures, so it sets the item's review history against the new list:
 
-- A review pass recorded before it no longer stands. `drive`, `open-pr` and `finish` read the pass as stale, so a driven item goes back to its implementing session rather than to the merge, and the brief that session receives names the amendment and where the replaced list is kept.
+- A review pass recorded before it no longer stands.
+  `drive`, `open-pr` and `finish` read the pass as stale, so a driven item goes back to its implementing session rather than to the merge, and the brief that session receives names the amendment and where the replaced list is kept.
   `invariant`, `split` and `touch` stale a pass the same way; `close-changes` and `link` do not, because neither changes what the body requires.
 - [`[review] max_review_rounds`](configuration.md#review) counts the rounds since the last amend.
   `show` keeps the item's whole history in `rounds` and adds the count since the amend beside it.
@@ -981,15 +982,15 @@ The full model, and why the pull request's own `Closes #N` keywords are not enou
 An issue left `partial`, or reopened after its close, still has work in it after the item merged.
 The merged item stays as it shipped; the rest is a new item that continues it:
 
-```text
-drover comments 2                                  # what was said on the issue since you last read it
+```bash
+drover comments 2                                   # what was said on the issue since you last read it
 drover new feature "the migration" --continues 2    # names the same issue; show links the two
-drover comments 2 --seen                           # record the comments read
+drover comments 2 --seen                            # record the comments read
 ```
 
 `drover check` reports `OPEN REMAINDER` and `OPEN AFTER MERGE` while no open item carries such an issue, and `ISSUE COMMENTS` for comments nobody recorded reading.
 Under synced the new item is numbered by the issue: `GH450.1` continues `GH450`.
-The full model is in [work left after a merge](concepts.md#work-left-after-a-merge).
+The full model is in [Work left after a merge](concepts.md#work-left-after-a-merge).
 
 ### Commits merged after the last review
 

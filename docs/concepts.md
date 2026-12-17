@@ -106,10 +106,10 @@ Every command carries an actor alongside its safety class, and the two answer di
 Safety is how far the effect reaches: `init` writes a file, `finish` writes a ledger row, `intake` writes to a tracker.
 Actor is narrower (may an agent run this unsupervised?), and only one of those three is a no.
 
-Sixteen are the operator's: `accept`, `unaccept`, `amend`, `fold`, `touch`, `signoff`, `certify`, `intake`, `live`, `finish`, `mark-merged`, `unmark-merged`, `open-pr`, `migrate`, `drive` and `supervise`.
-Two flags are the operator's on commands a session otherwise runs: `request-changes --over-limit` and `invariant --remove`.
+Sixteen are the operator's: `accept`, `unaccept`, `amend`, `fold`, `touch`, `signoff`, `certify`, `intake`, `live`, `finish`, `mark-merged`, `unmark-merged`, `open-pr`, `migrate`, `drive`, and `supervise`.
+Three flags are the operator's on commands a session otherwise runs: `request-changes --over-limit`, `invariant --remove`, and `comments --seen`.
 Each certifies work somebody else has to trust, reaches something other people read, or launches sessions, and a session certifying its own output is the failure the whole audit ladder exists to prevent.
-drover exports `DROVER_ACTOR=agent` into every session it launches and those fifteen refuse there, exit 3.
+drover exports `DROVER_ACTOR=agent` into every session it launches and those sixteen and the three flags refuse there, exit 3.
 The variable reaches only a process drover execs, so the launch also writes the same values into `.drover/session` in the tree the session works in, and a command that finds `DROVER_ACTOR` unset reads the nearest marker above its working directory instead: a session some other program opened in a drive's worktree is sealed as if drover had launched it.
 The marker goes when the session exits, and `drover check` reports one left behind as `SESSION MARKER`.
 Separately, a launched session cannot launch another, checked before the branch switch and the `stage` row so the refusal leaves nothing behind.
@@ -255,12 +255,12 @@ An issue somebody else filed comes in through `drover intake <n>`, which mints `
 Before opening an issue drover reads the repository's labels and its `.github/ISSUE_TEMPLATE` directory, live, with no copy kept anywhere.
 The template whose `labels` carry the item's kind is the one used.
 For an issue form, every field marked `required` must be answered by a `### <label>` heading with text under it, the way GitHub renders a submitted form, or the command refuses with exit 3 naming each missing one.
-The issue carries the template's labels the repository defines, the kind label, the severity label and, under synced, the state label.
+The issue carries the template's labels the repository defines, the kind label, the severity label, and, under synced, the state label.
 A kind label the repository lacks is refused: under synced it is the only place a reader of the tracker learns what kind of work an issue is.
 drover checks structure, not prose: the voice of the text is the writer's, and `[github] issue_guidance` (default `CONTRIBUTING.md`) names the file the agents text sends a writer to first.
 
 **What stays in step.**
-Under synced every write in the [mirror table](#mirror) that touches a label or the open state happens for `GH` items, and none that touches a body: `accept`, `run`, `finish` and the rest relabel and close, and `MIRROR DRIFT` and `UNMIRRORED` do not apply.
+Under synced every write in the [mirror table](#mirror) that touches a label or the open state happens for `GH` items, and none that touches a body: `accept`, `run`, `finish`, and the rest relabel and close, and `MIRROR DRIFT` and `UNMIRRORED` do not apply.
 `drover check` reports `UNLABELED` for a `GH` item whose issue carries no state label or lacks its kind's label, and `drover intake <n>` run again on an intaken issue repairs its labels.
 Synced and `[backlog] mirror = "github"` are refused together at load, because the mirror rewrites the issue body with the item's requirements.
 
@@ -268,7 +268,7 @@ Synced and `[backlog] mirror = "github"` are refused together at load, because t
 It resolves for anyone reading the tracker, so it may appear wherever `#340` may.
 A namespace id still resolves only against a backlog no clone carries.
 
-### Changing modes
+## Changing modes
 
 `drover migrate --to <mode>` moves a project between modes, and moving is an ordinary event rather than a one-time upgrade.
 It never writes `.drover.toml`, for the reason `drover config` has no `--write`: no TOML round-trip keeps the comments.
@@ -302,7 +302,8 @@ Its body, report and ledger rows keep the history of the work that shipped.
 The issue is the old item's `issue` key, else the one issue its `closes` key names, else the one of several it recorded `partial`; several with none recorded `partial` is refused, naming the `drover resolve` that settles it.
 `drover show` prints `continues` on the new item and `continued by` on the old one.
 Under synced the new item is numbered by the issue as well: the first item on #450 is `GH450`, the next `GH450.1`.
-It also labels the issue as `intake` does: its state label, and the kind and severity labels when the issue carries neither. The issue body is never written.
+It also labels the issue as `intake` does: its state label, and the kind and severity labels when the issue carries neither.
+The issue body is never written.
 No issue is opened, so `--issue-body` is refused beside it; an item that never merged is refused too, because its remaining work goes back to its own branch.
 
 **One item speaks for the issue.**
@@ -310,11 +311,14 @@ Once several items name one issue, only one writes its state label and open stat
 Otherwise the merged item would close what its successor reopens.
 
 **What `check` reports.**
-One read of every open issue, so an unreachable tracker is a note and never a finding:
+`check` reports three findings from one read of every open issue, so an unreachable tracker is a note and never a finding:
 
-- `ISSUE COMMENTS`: someone other than the account `gh` runs as commented on an open issue an item names since `drover comments <id> --seen` last recorded it read. `--seen` records the issue read through its newest comment, so one posted while you read is new again. A session drover launched is refused `--seen`.
+- `ISSUE COMMENTS`: someone other than the account `gh` runs as commented on an open issue an item names since `drover comments <id> --seen` last recorded it read.
+  `--seen` records the issue read through its newest comment, so one posted while you read is new again.
+  A session drover launched is refused `--seen`.
 - `OPEN REMAINDER`: every item naming the issue has merged, the last recorded it `partial`, and no item carries the rest.
-- `OPEN AFTER MERGE`: every item naming the issue has merged and the last closed it, by a `fixed` disposition or the mirror. Somebody reopened it, or the close never reached the tracker.
+- `OPEN AFTER MERGE`: every item naming the issue has merged and the last closed it, by a `fixed` disposition or the mirror.
+  Somebody reopened it, or the close never reached the tracker.
 
 A comment on a closed issue is not in the read; reopening the issue is what brings it back.
 A comment is somebody else's words on a public tracker: it reaches an item through `amend` or `new --continues`, written by the operator, never on its own.
@@ -346,11 +350,11 @@ The glyph already says the state, so the line carries none of it.
 Its fields sit at fixed widths so a reader coming back after a long gap can scan down one column:
 
 ```text
-[>]   B3    bug         intake prompt drops the issue body                   READY
+[>]   B3    M bug         intake prompt drops the issue body                   READY
       operator intake #44           Oct 27 09:21  Oct 27 10:02 accept · operator
-[~]   B5    bug         review parks on a stale head                         implemented · validate + PR
+[~]   B5    H bug         review parks on a stale head                         implemented · validate + PR
       D20 review of B104            Oct 26 22:40 ~Oct 27 11:15 by hand
-[ ]   E7    enhancement usage rows name the model                            blocked by B5
+[ ]   E7      enhancement usage rows name the model                            blocked by B5
       unrecorded                   ≤2025-09-02    Sep 03 08:00 unrecorded
 ```
 
@@ -475,7 +479,7 @@ A follow-up total is a fact about the project rather than a row, and `drover fol
 ## Ledger
 
 JSONL, one record per line, append-only.
-Thirteen row types:
+Fifteen row types:
 
 ```json
 {"id":"16","stage":"implement","runner":"claude","session":"3f9a0c2e71b4","date":"2026-07-14"}
@@ -493,6 +497,8 @@ Thirteen row types:
 {"id":"16","park":"died","detail":"stream_cut","evidence":"The stream was interrupted","log":"/home/op/.cache/drover/drover/16-x-review.20261017-031200.jsonl","drive":"D3","date":"2026-10-17"}
 {"id":"drive","drive":"D3","label":"night run","queued":["16","17"],"jobs":1,"date":"2026-10-17"}
 {"id":"drive","drive":"D3","exit":0,"outcomes":[{"id":"16","outcome":"parked"},{"id":"17","outcome":"ready_to_merge"}],"date":"2026-10-17"}
+{"id":"B16","renamed_to":"GH340","date":"2026-12-16"}
+{"id":"GH340","issue_seen":{"issue":340,"through":"2026-12-16T23:35:38Z"},"date":"2026-12-16"}
 ```
 
 A non-zero `issue` is what makes the fourth type a disposition, and a `changes` field the fifth; every other type leaves each out, so no reader has to infer which record a line is from the fields that happen to be populated.
@@ -502,7 +508,7 @@ Nothing folds it, and it is the first type that carries a digest rather than pro
 `request-changes` already writes the evidence into the item body, and the digest is there so a reader can tell a review sending back the same finding twice from one that found something new.
 
 The sixth is `drive`'s reading of one review pass, or of a tree it parked on.
-The seventh is a send-back that `[review] max_review_rounds` turned away.
+The seventh is a send-back drover turned away: `max_review_rounds` when `[review] max_review_rounds` was reached, or `repeated_requirement` when it named a requirement the previous send-back also named, with no operator `invariant` or `amend` between them.
 Without it, a review at the cap records its audit, is refused, and leaves an audit with no `changes` row, which reads the same as a review that found nothing at all.
 
 The eighth is the evidence that a branch carried a commit the trunk did not, written before every push.
@@ -511,7 +517,7 @@ A branch that never held a commit sits at or behind the trunk, so `git branch --
 It is keyed by branch rather than by id alone, because the branch is what a merge check is asked about.
 Without one, an ancestry "merged" is read as a branch that never started, and `drover finish` refuses it without `--force`.
 
-The ninth is a digest of an item file's bytes, frontmatter included, with spaces, tabs, carriage returns and newlines at the end of the file left out (a digest of the exact bytes also matches), appended by every command that writes an item body: `request-changes`, `close-changes`, `invariant` (and `invariant --remove`), `link`, `resolve --link`, `split`, `accept`/`unaccept` and `amend`, and by `touch`, which records a hand edit as the operator's and carries its reason in `note`.
+The ninth is a digest of an item file's bytes, frontmatter included, with spaces, tabs, carriage returns and newlines at the end of the file left out (a digest of the exact bytes also matches), appended by every command that writes an item body: `request-changes`, `close-changes`, `invariant` (and `invariant --remove`), `link`, `resolve --link`, `split`, `accept`/`unaccept`, `amend` and `migrate`, and by `touch`, which records a hand edit as the operator's and carries its reason in `note`.
 A review stage row carries the same `body` field, taken as the session launches.
 The latest of them is the body as drover last left it, so a review whose item does not match it changed the body by some other path, and `drive` parks that pass `body_edited` (see [`drive --json`](automation.md#drive---json)).
 It is a row of its own rather than a field on each command's row because `link` and `invariant` write no other row to carry it.
@@ -540,6 +546,13 @@ The start row carries it once the drive has read its queue, with the `label`, th
 The end row, the one with `exit`, carries the exit code and each item's `outcome`.
 A drive that [re-executed onto a new binary](automation.md#resuming-onto-a-new-binary) writes a second start row under the same id, carrying `version` and `replaced`, the binaries after and before.
 Every other row a drive appends carries its id in `drive` too, which is how `status` names the drive that last touched an item and [`drover drives`](automation.md#drives---json) lists what each one ran; a row written outside a drive leaves it out.
+
+The fourteenth is a rename, written by `drover migrate --apply` when it adopts an item into `GH` numbering.
+Every row recorded under the old id still answers for the item: drover reads each row's id through the renames, so `show B16` answers for `GH340` and says so.
+
+The fifteenth is `drover comments <id> --seen`: the operator read the issue's comments through the newest one's creation time, as the tracker reported it, and `check` stops reporting those as `ISSUE COMMENTS`.
+Its fields nest under `issue_seen` rather than setting `issue`, which is what makes a row a disposition.
+A release older than either row reads an id and a date that no fold counts.
 
 The lease a drive holds on the checkout lists the ids it is running, and while it reconciles before reading its queue, the one item it is deciding and finishing.
 An item a live drive lists there cannot have its merge state written from outside that drive: `mark-merged`, `unmark-merged`, `open-pr` and `finish` refuse it with exit 3, naming the drive and its pid, because the drive is reading the forge for that item and records what it read afterwards.

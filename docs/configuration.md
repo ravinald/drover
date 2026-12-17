@@ -372,7 +372,7 @@ A key appearing in both lists is a config error.
 Six of these keys drover reads for itself rather than passing through to a template: `title`, `deps`, `closes`, `issue`, `skills` and `spec`.
 Leaving one out is invisible to the parser: the read returns empty everywhere, and whether anything says so depends on the command doing the reading.
 `drover init` and `drover init --user` therefore declare all six, checked by a test against the keys drover reads, so a key drover learns to read cannot ship without reaching the generated defaults.
-`kind` needs no such check: `intake` writes it into a scaffold only when the project declares it.
+`kind` is read too, for a `GH` item, whose prefix names no kind, but needs no such check: `intake` and `new` write it into a scaffold only when the project declares it, and `migrate` writes it into each item it adopts.
 
 `severity` is read through a setting rather than a name, so it is the one you may omit deliberately: leave it out of both lists and no item can rank, which is a supported configuration rather than a broken one.
 See [`[severity]`](#severity).
@@ -741,7 +741,7 @@ Discovery is by filename, so any runner writing into the log directory is discov
 ### T3 Code threads
 
 A runner can be drover's own bridge to a [T3 Code](https://github.com/pingdotgg/t3code) server: `drover t3 run` launches each stage as a T3 Code thread over the server's MCP endpoint, follows it to the end, and prints the `t3` format in [What drover reads back](#what-drover-reads-back).
-The argv shape is the one every runner has, so `run`, `review --runner` and every `drive` stage use it unchanged:
+The argv form is the one every runner has, so `run`, `review --runner` and every `drive` stage use it unchanged:
 
 ```toml
 [runners]
@@ -1187,15 +1187,15 @@ A line naming a placeholder the ledger cannot fill is left out rather than writt
 `[git]` is whether there is a work tree at all; `[github]` is whether there is an issue tracker.
 A project can have either without the other.
 
-| Key               | Default           | Meaning                                                                                                                                                                            |
-| ----------------- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `repo`            | inferred          | `owner/name`. Set it when the config does not live in the work tree.                                                                                                               |
-| `follow_up_label` | `follow-up`       | **Membership.** An issue carrying it is a follow-up; the query asks for it server-side, so nothing else in the tracker is read.                                                    |
-| `severity_prefix` | `severity:`       | Label prefix carrying severity as a spelled-out word: `severity:critical`, `severity:high`, `severity:medium`, `severity:low`.                                                     |
-| `page_limit`      | `300`             | Issues read in one call. Hitting it is reported, never silent.                                                                                                                     |
-| `pr_title`        | `{{ .Title }}`    | Template for a pull request's title, over the same data as `[run] branch`. Write `{{ .ID }}: {{ .Title }}` to put the id back.                                                     |
-| `mode`            | derived           | `local`, `hybrid` or `synced`: how work is numbered against the tracker. Unset is `local` without a tracker and `hybrid` with one. See [Tracker modes](concepts.md#tracker-modes). |
-| `issue_guidance`  | `CONTRIBUTING.md` | The file a session writing issue text reads first, relative to the root. Unset names `CONTRIBUTING.md` when the project has one.                                                   |
+| Key               | Default           | Meaning                                                                                                                                                                             |
+| ----------------- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `repo`            | inferred          | `owner/name`. Set it when the config does not live in the work tree.                                                                                                                |
+| `follow_up_label` | `follow-up`       | **Membership.** An issue carrying it is a follow-up; the query asks for it server-side, so nothing else in the tracker is read.                                                     |
+| `severity_prefix` | `severity:`       | Label prefix carrying severity as a spelled-out word: `severity:critical`, `severity:high`, `severity:medium`, `severity:low`.                                                      |
+| `page_limit`      | `300`             | Issues read in one call. Hitting it is reported, never silent.                                                                                                                      |
+| `pr_title`        | `{{ .Title }}`    | Template for a pull request's title, over the same data as `[run] branch`. Write `{{ .ID }}: {{ .Title }}` to put the id back.                                                      |
+| `mode`            | derived           | `local`, `hybrid`, or `synced`: how work is numbered against the tracker. Unset is `local` without a tracker and `hybrid` with one. See [Tracker modes](concepts.md#tracker-modes). |
+| `issue_guidance`  | `CONTRIBUTING.md` | The file a session writing issue text reads first, relative to the root. Unset names `CONTRIBUTING.md` when the project has one.                                                    |
 
 `mode` is per-project: the per-user file may not set it, because one value there would open public issues for every project on the machine.
 `synced` is refused at load beside `[backlog] mirror = "github"`, which would rewrite the public issue body with the item's requirements, beside a `[register] backend` that is not the tracker, and when `[frontmatter]` does not declare both `issue` and `kind`.

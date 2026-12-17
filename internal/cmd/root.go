@@ -36,10 +36,11 @@ or launches sessions:
 {operator}
 A launched session also cannot launch another, so run, draft --runner and
 review --runner refuse there too, and so does init supervise, which decides
-what a supervisor may do. Two flags are the operator's on commands a session
+what a supervisor may do. Three flags are the operator's on commands a session
 otherwise runs: request-changes --over-limit, which spends past the cap that
-bounds the session, and invariant --remove, which takes away what every later
-pass audits against. Everything else is safe from a session.
+bounds the session, invariant --remove, which takes away what every later pass
+audits against, and comments --seen, which hides comments from the operator's
+check. Everything else is safe from a session.
 The one exception is the session ` + "`drover supervise`" + ` starts: it may run drive
 while [supervise] enqueue allows it, and any command that is a supervised action
 only at supervisor or auto policy.
