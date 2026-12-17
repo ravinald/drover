@@ -78,41 +78,42 @@ Each command, as typed after `drover`.
 The flags whose names carry drover vocabulary.
 Each command's `--help` lists the rest.
 
-| Term                            | Meaning                                                                                                       |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `--code-by <who>`               | On `audit` and `resolve`: who wrote the code, as `agent`, a person's name, or a comma list of both.           |
-| `--reviewer <name>`             | On `audit`: the person or runner who looked, stored as `reviewer`.                                            |
-| `--review-runner <runner>`      | On `drive`: the runner for review sessions, overriding `[run] review_runner`.                                 |
-| `--runner <runner>`             | On `run`, `review` and `drive`: the runner to launch.                                                         |
-| `--continues <id>`              | On `new`: writes an item carrying a merged item's issue on, for the work its merge left.                      |
-| `--link`                        | On `resolve`: adds the issue to `closes` before recording the disposition.                                    |
-| `--over-limit`                  | On `request-changes`: sends work back although the item is at `[review] max_review_rounds`.                   |
-| `--update-branches`             | On `drive`: merges the trunk into every open drive pull request, runs its verify command, pushes, then exits. |
-| `--no-merge`                    | On `drive`: drives the queue and merges nothing, leaving each item ready to merge.                            |
-| `--review-only <id>`            | On `drive`: reviews one item's branch as it stands, with no implement run.                                    |
-| `--follow`                      | On `drive`: adds the ready items each finish unblocked to the queue.                                          |
-| `--enqueue`                     | On `drive`: appends ids to the queue of the drive running in this checkout.                                   |
-| `--detach`                      | On `drive`: starts the drive in a session of its own, logging to a file.                                      |
-| `--jobs <n>`                    | On `drive`: implement and review up to n items at once.                                                       |
-| `--pause`, `--resume`, `--stop` | On `drive`: hold, reload and continue, or wind down the drive running in this checkout.                       |
-| `--cleanup`                     | On `drive`: lists the worktrees, branches and report stubs interrupted drives left; `--apply` removes them.   |
-| `--dry-run`                     | On `run` and `drive`: resolves every step and launches nothing.                                               |
-| `--headless`                    | On `run` and `review`: runs unattended, streaming events to a log.                                            |
-| `--verify <command>`            | On `init`: answers the verify command question without asking.                                                |
-| `--user`                        | On `init`: writes the per-user config.                                                                        |
-| `--list`                        | On `intake`: lists the tracker issues drover could take in and has not.                                       |
-| `--coverage`                    | On `follow-ups`: only the rows nothing is scheduled to carry: blocked, orphaned or unowned.                   |
-| `--live`                        | On `follow-ups`: hides rows whose every owner has merged.                                                     |
-| `--into <kind>`                 | On `split`: the namespace of the new item.                                                                    |
-| `--found-in <id>`               | On `new`: the item where the finding was noticed.                                                             |
-| `--issue-body <file>`           | On `new` and `split`: the public text of the issue to open before the item; required under synced.            |
-| `--to <mode>`                   | On `migrate`: the tracker mode to move to.                                                                    |
-| `--adopt all\|<ids>`            | On `migrate --to synced`: the items to rename to their issue's `GH` id.                                       |
-| `--apply`                       | On `migrate`: writes; without it the command reports. On `drive --cleanup`: removes what it listed.           |
-| `--sev`, `--by-sev`             | On `status` and `new`: filter or order by severity rank.                                                      |
-| `--no-tracker`                  | On `status` and `finish`: asks or writes nothing at the forge.                                                |
-| `--json`                        | On every read command that has it: one stable object per row, the form scripts parse.                         |
-| `-I`, `--ignore-stale`          | Runs although `.drover.toml` or the generated instructions do not match the binary.                           |
+| Term                            | Meaning                                                                                                                  |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `--code-by <who>`               | On `audit` and `resolve`: who wrote the code, as `agent`, a person's name, or a comma list of both.                      |
+| `--reviewer <name>`             | On `audit`: the person or runner who looked, stored as `reviewer`.                                                       |
+| `--review-runner <runner>`      | On `drive`: the runner for review sessions, overriding `[run] review_runner`.                                            |
+| `--runner <runner>`             | On `run`, `review` and `drive`: the runner to launch.                                                                    |
+| `--continues <id>`              | On `new`: writes an item carrying a merged item's issue on, for the work its merge left.                                 |
+| `--seen`                        | On `comments`: records the issue read through its newest comment, so `check` stops reporting those; the operator's flag. |
+| `--link`                        | On `resolve`: adds the issue to `closes` before recording the disposition.                                               |
+| `--over-limit`                  | On `request-changes`: sends work back although the item is at `[review] max_review_rounds`.                              |
+| `--update-branches`             | On `drive`: merges the trunk into every open drive pull request, runs its verify command, pushes, then exits.            |
+| `--no-merge`                    | On `drive`: drives the queue and merges nothing, leaving each item ready to merge.                                       |
+| `--review-only <id>`            | On `drive`: reviews one item's branch as it stands, with no implement run.                                               |
+| `--follow`                      | On `drive`: adds the ready items each finish unblocked to the queue.                                                     |
+| `--enqueue`                     | On `drive`: appends ids to the queue of the drive running in this checkout.                                              |
+| `--detach`                      | On `drive`: starts the drive in a session of its own, logging to a file.                                                 |
+| `--jobs <n>`                    | On `drive`: implement and review up to n items at once.                                                                  |
+| `--pause`, `--resume`, `--stop` | On `drive`: hold, reload and continue, or wind down the drive running in this checkout.                                  |
+| `--cleanup`                     | On `drive`: lists the worktrees, branches and report stubs interrupted drives left; `--apply` removes them.              |
+| `--dry-run`                     | On `run` and `drive`: resolves every step and launches nothing.                                                          |
+| `--headless`                    | On `run` and `review`: runs unattended, streaming events to a log.                                                       |
+| `--verify <command>`            | On `init`: answers the verify command question without asking.                                                           |
+| `--user`                        | On `init`: writes the per-user config.                                                                                   |
+| `--list`                        | On `intake`: lists the tracker issues drover could take in and has not.                                                  |
+| `--coverage`                    | On `follow-ups`: only the rows nothing is scheduled to carry: blocked, orphaned or unowned.                              |
+| `--live`                        | On `follow-ups`: hides rows whose every owner has merged.                                                                |
+| `--into <kind>`                 | On `split`: the namespace of the new item.                                                                               |
+| `--found-in <id>`               | On `new`: the item where the finding was noticed.                                                                        |
+| `--issue-body <file>`           | On `new` and `split`: the public text of the issue to open before the item; required under synced.                       |
+| `--to <mode>`                   | On `migrate`: the tracker mode to move to.                                                                               |
+| `--adopt all\|<ids>`            | On `migrate --to synced`: the items to rename to their issue's `GH` id.                                                  |
+| `--apply`                       | On `migrate`: writes; without it the command reports. On `drive --cleanup`: removes what it listed.                      |
+| `--sev`, `--by-sev`             | On `status` and `new`: filter or order by severity rank.                                                                 |
+| `--no-tracker`                  | On `status` and `finish`: asks or writes nothing at the forge.                                                           |
+| `--json`                        | On every read command that has it: one stable object per row, the form scripts parse.                                    |
+| `-I`, `--ignore-stale`          | Runs although `.drover.toml` or the generated instructions do not match the binary.                                      |
 
 ## Audit levels
 
@@ -400,19 +401,20 @@ Deferred work found in review, and whether anything will carry it.
 
 The labels and links drover puts on tracker issues.
 
-| Term                 | Meaning                                                                                      |
-| -------------------- | -------------------------------------------------------------------------------------------- |
-| `follow-up`          | Default label on a filed follow-up, set by `[github] follow_up_label`.                       |
-| `severity:<word>`    | Severity label: `severity:critical`, `high`, `medium` or `low`, from frontmatter C, H, M, L. |
-| `drover:draft`       | Mirror label for a scaffold.                                                                 |
-| `drover:ready`       | Mirror label for a ready item.                                                               |
-| `drover:blocked`     | Mirror label for a blocked item.                                                             |
-| `drover:in-progress` | Mirror label for a running item.                                                             |
-| `drover:implemented` | Mirror label for an implemented item.                                                        |
-| `drover:merged`      | Mirror label for a merged item.                                                              |
-| `drover:deferred`    | Mirror label for a shelved item.                                                             |
-| `Owner: <id>`        | A line in a follow-up's body naming its owner item, bare or inside an HTML comment.          |
-| sub-issue link       | A follow-up linked under the owner item's issue, which makes that item its owner.            |
+| Term                 | Meaning                                                                                                  |
+| -------------------- | -------------------------------------------------------------------------------------------------------- |
+| `follow-up`          | Default label on a filed follow-up, set by `[github] follow_up_label`.                                   |
+| `drover`             | Mirror membership label: an issue drover opened under `[backlog] mirror = "github"`. Synced writes none. |
+| `severity:<word>`    | Severity label: `severity:critical`, `high`, `medium` or `low`, from frontmatter C, H, M, L.             |
+| `drover:draft`       | Mirror label for a scaffold.                                                                             |
+| `drover:ready`       | Mirror label for a ready item.                                                                           |
+| `drover:blocked`     | Mirror label for a blocked item.                                                                         |
+| `drover:in-progress` | Mirror label for a running item.                                                                         |
+| `drover:implemented` | Mirror label for an implemented item.                                                                    |
+| `drover:merged`      | Mirror label for a merged item.                                                                          |
+| `drover:deferred`    | Mirror label for a shelved item.                                                                         |
+| `Owner: <id>`        | A line in a follow-up's body naming its owner item, bare or inside an HTML comment.                      |
+| sub-issue link       | A follow-up linked under the owner item's issue, which makes that item its owner.                        |
 
 ## Supervise actions and policies
 
@@ -492,7 +494,7 @@ The `.drover.toml` sections, with the keys whose names carry drover vocabulary.
 | `[finish]`                   | `post_check`, the command run after each finish.                                                                                                                                                        |
 | `[live]`                     | `default`, `wait`, and one `[live.<name>]` check run before the merge.                                                                                                                                  |
 | `[numbered_files]`           | Globs of numbered files that must not share a number.                                                                                                                                                   |
-| `[github]`                   | `repo`, `follow_up_label`, `severity_prefix`, `page_limit` and `pr_title`.                                                                                                                              |
+| `[github]`                   | `repo`, `mode`, `issue_guidance`, `follow_up_label`, `severity_prefix`, `page_limit` and `pr_title`.                                                                                                    |
 | `[forge]`                    | How drive reads forge checks: `infra_patterns`, `failure_patterns`, `reruns` and `checks_wait`.                                                                                                         |
 | `[usage]`                    | How status reads usage rows, and when drive warns and holds: `weekly_budget`, `reset`, `session_max_hours`, `context_warn`, and the tables `[usage.weekly]`, `[usage.five_hour]` and `[usage.overage]`. |
 | `"off"`                      | A `[usage]` level written as unset, so a project can remove one the per-user file sets: `pause_remaining = "off"`. Any number, `0` included, is a level.                                                |
@@ -546,3 +548,8 @@ The nouns the docs and the help use throughout.
 | `## Invariants`               | The item body section `invariant` appends to.                                                                                   |
 | planned, intake               | The status sections for ids without a namespace prefix, and ids with one.                                                       |
 | stem, slug                    | An item filename's padded id and its title part.                                                                                |
+| tracker mode                  | `[github] mode`: `local`, `hybrid` or `synced`, how a project numbers work against its tracker.                                 |
+| `GH` id                       | Under synced, an item numbered by its issue: `GH340` is issue #340.                                                             |
+| successor id                  | `GH<n>.<k>`: the next item on issue #n after one merged with work left; `new --continues` mints it.                             |
+| rename row                    | The ledger row `migrate --apply` writes when it renumbers an item; older rows answer through it.                                |
+| `issue_seen` row              | The ledger row `comments --seen` writes: an issue read through a comment's time.                                                |

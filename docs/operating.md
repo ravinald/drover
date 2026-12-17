@@ -333,4 +333,4 @@ Most projects end up with the following arrangement once the first few items hav
 - [Cost](cost.md): where tokens go in each mode, and the patterns that multiply them.
 - [Playbook](playbook.md): sizing items, choosing a reviewer, and the case for and against driving.
 - [Configuration](configuration.md#supervise): every `[supervise]` key, `notify` included.
-- [Automation](automation.md): the event shapes `drover watch` and `drover attach` print.
+- [Automation](automation.md): the event formats `drover watch` and `drover attach` print.

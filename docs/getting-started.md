@@ -148,7 +148,7 @@ You read the list it wrote, then accept it.
 ## 8. Run, review, audit, finish
 
 ```bash
-drover run B1 --dry-run     # exactly what the runner will be handed
+drover run B1 --dry-run     # what the runner will be handed
 drover run B1               # switches to the branch, launches the session
 drover run B1 --headless    # unattended; the event stream goes to a log
 ```

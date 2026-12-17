@@ -244,6 +244,11 @@ none: a row cannot be filed at the absence of a rank, only left without one.
 --by-sev reorders worst first within the planned and intake sections; without
 it the table stays in id order, which is what people navigate by.
 
+Each row carries a one-letter severity cell between the id and the kind, C, H,
+M or L in its rank's color, and blank for an item declaring no rank drover
+recognizes. When [status] column already names the severity key, the cell is
+left out rather than printing the rank twice.
+
 The item whose branch is checked out is marked with ▸ and named in the
 footer, and a drover command holding this checkout is named under it. status
 reports that and never refuses it: the question it answers is where you are,

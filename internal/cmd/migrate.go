@@ -32,13 +32,13 @@ var migrateCmd = &cobra.Command{
 	Short: "Move a project between tracker modes: local, hybrid, synced.",
 	Long: `A project's tracker mode is [github] mode: local keeps work in the backlog
 alone, hybrid keeps drover's ids beside the tracker's, and synced numbers each
-new item by its issue, GH<n> for #<n>. Moving between them is an ordinary event,
-and this is the command for it.
+new item by its issue, GH<n> for #<n>. migrate moves a project's items from
+one to another.
 
 It never writes .drover.toml. No TOML round-trip keeps a config's hand-written
 comments, the same reason drover config has no --write, so migrate prints the
 lines to paste, and --apply refuses until the loaded config already names the
-target mode. The paste is the decision; migrate does the data.
+target mode. Choosing the mode is the operator's edit; migrate moves the items.
 
 Without --apply it reads and reports: the config lines, the labels the
 repository lacks, and what adoption would do to each item. With it:
@@ -63,7 +63,7 @@ Nothing runs while a drover lease is held in this checkout: a drive renders
 branch names from the ids migrate would change.`,
 	Example: `  drover migrate --to synced                    # the paste and the plan, nothing written
   drover migrate --to synced --adopt all --apply
-  drover migrate --to synced --adopt B231,B232 --apply
+  drover migrate --to synced --adopt B12,B14 --apply
   drover migrate --to hybrid --apply            # leaving synced: no renames`,
 	Args: cobra.NoArgs,
 	RunE: func(_ *cobra.Command, _ []string) error {
@@ -423,7 +423,7 @@ func (s *session) adopt(a adoption) error {
 }
 
 func init() {
-	migrateCmd.Flags().StringVar(&migrateTo, "to", "", "the mode to move to: local, hybrid or synced (required)")
+	migrateCmd.Flags().StringVar(&migrateTo, "to", "", "the mode to move to: local, hybrid, or synced (required)")
 	migrateCmd.Flags().StringVar(&migrateAdopt, "adopt", "", "under --to synced: all, or a comma-separated list of ids to rename to their issue's GH id")
 	migrateCmd.Flags().BoolVar(&migrateApply, "apply", false, "write; without it migrate only reports")
 	_ = migrateCmd.MarkFlagRequired("to")

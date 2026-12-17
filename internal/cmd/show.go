@@ -329,6 +329,10 @@ The audit history is the part no other command gives you: ` + "`status`" + ` sho
 current level, and a level that was corrected downward is only legible next to
 the one it replaced.
 
+An item written by new --continues prints "continues" naming the merged item
+whose issue it carries on, and that merged item prints "continued by" naming
+each successor; --json carries them as continues and continued_by.
+
 detail appends the item's body: everything below the frontmatter fence, which
 is the prompt a run is handed, printed as it sits on disk. With --json it adds
 the same text as body.`,

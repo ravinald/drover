@@ -48,7 +48,7 @@ From the clone, `cd examples` and every read command answers:
 drover check                  # config, items, ledger and the paths between them
 drover status                 # B1 and F1 ready, F2 blocked by B1
 drover show 1                 # the merged item, with its audit history
-drover run B1 --dry-run       # exactly what an agent will be handed
+drover run B1 --dry-run       # what an agent will be handed
 ```
 
 [`examples/README.md`](examples/README.md) goes on to build B1 with an agent, and to drive all three with `drover drive --jobs 2`.
@@ -105,9 +105,10 @@ Separately, a launched session cannot launch another, so `run`, `draft --runner`
 | `config`                             | either   | Print the `.drover.toml` this binary would write for this project today, with the project's own values in it. `--diff` prints only what differs. Never writes.                                                                                                                                                       |
 | `schema`                             | either   | Print the JSON Schema for `.drover.toml`, or `--frontmatter` for this project's body contract.                                                                                                                                                                                                                       |
 | `projects`                           | either   | Every project drover has been pointed at on this machine.                                                                                                                                                                                                                                                            |
-| `new <kind> <title>`                 | either   | Write a scaffolded item. `--sev` ranks it; `--issue-body` opens its tracker issue first.                                                                                                                                                                                                                             |
+| `new <kind> <title>`                 | either   | Write a scaffolded item. `--sev` ranks it; `--issue-body` opens its tracker issue first; `--continues <id>` carries a merged item's issue on.                                                                                                                                                                        |
 | `intake <n>`                         | you      | Turn a tracker issue into a scaffolded item, and label the issue.                                                                                                                                                                                                                                                    |
 | `intake --list`                      | either   | Tracker issues drover could take in and has not.                                                                                                                                                                                                                                                                     |
+| `comments <id>`                      | either   | Print what others said on the item's issues since `--seen` last recorded them read.                                                                                                                                                                                                                                  |
 | `migrate --to <mode>`                | you      | Move the project between tracker modes (`local`, `hybrid`, `synced`). Reports by default; `--apply` renames and relabels.                                                                                                                                                                                            |
 | `status`                             | either   | What is left, each item's state, its audit level and its pull request. `--all` adds the merged rows, `--sev C,H` narrows by severity, `--by-sev` orders worst first, `--no-tracker` asks the forge nothing, `--json` for CI. `status <id>` is `show <id>`.                                                           |
 | `show <id>`                          | either   | Everything about one item, including its full audit history.                                                                                                                                                                                                                                                         |
@@ -176,7 +177,7 @@ For an agent, or for whoever is wiring one up:
 
 - [Agent guide](docs/agent-guide.md): what a coding session may run, what it may not, the refusals it will hit and the exit code each one carries.
 - [Agent instructions](docs/agents.md): `drover agents` generates a project's own instructions from its config, so they cannot drift past the binary, and `--pointer` prints the line in `AGENTS.md` that sends an agent there.
-- [Automation](docs/automation.md): exit codes, every `--json` shape, and the ledger protocol for a sandbox with no binary.
+- [Automation](docs/automation.md): exit codes, every `--json` format, and the ledger protocol for a sandbox with no binary.
 - [Prompt templates](docs/prompts.md): the data a template reaches and how to write your own.
 - [rtk filters](docs/rtk-filters.toml): copy to `<project>/.rtk/filters.toml` if you use [rtk](https://www.rtk-ai.app/).
 

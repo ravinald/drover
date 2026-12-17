@@ -32,10 +32,17 @@ var intakeCmd = &cobra.Command{
 	Short: "Turn a tracker issue into a scaffolded work item.",
 	Long: `Reads the issue, allocates the next free id in the matching namespace, writes a
 body with the frontmatter filled and the issue quoted as raw material. The
-body's issue key is the link back: the issue becomes the item's own, and no
-label is written to say so. finish reads closes, not issue, so the closes key
-stays empty unless [intake] closes = "issue", which writes the number there
-too; remove it by hand when the item is a split or only partly fixes the issue.
+body's issue key is the link back: the issue becomes the item's own, and
+outside synced no label is written to say so. finish reads closes, not issue,
+so the closes key stays empty unless [intake] closes = "issue", which writes
+the number there too; remove it by hand when the item is a split or only partly
+fixes the issue.
+
+Under [github] mode = "synced" the id is the issue's number, GH<n>, not the
+next free one, and the issue gets its state label, plus the kind and severity
+labels where it lacks them. Its body is never written. Run again on an issue a
+body already names, intake writes nothing new and repairs those labels, which
+is the remedy check names for UNLABELED.
 
 It does NOT write the requirements. The scaffold carries a stop marker and
 drover refuses to launch, or even preview, while it is present. Those numbered
