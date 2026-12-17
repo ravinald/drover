@@ -56,6 +56,12 @@ typo'd `deps` would read as no dependencies and render a blocked item READY.
   drover checks the form's required fields, applies the labels and writes the
   item under the issue's number. The issue is public and the item is not:
   nothing from the item's body goes in it that a stranger should not read.
+- When talking to the operator about an item that has a pull request, name
+  both: `GH340/PR512`, because by then they are as likely to be looking at the
+  PR. `drover show <id>` prints the pair, `drover show PR512` finds the item,
+  and every command takes the bare `GH340`. Several issues resolved by one
+  change are one item: `drover link <id> <n>` (or `fold`) puts the others in
+  its closes key, and `GH<n>` then answers with the item that carries it.
 {{- end }}
 
 ### Command safety

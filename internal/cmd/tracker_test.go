@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/ravinald/drover/internal/ledger"
 )
 
 // syncedConf turns synced on over the register fixture, which declares the
@@ -42,7 +44,7 @@ func stubTrackerGH(t *testing.T) (bin, log string) {
 	script := "#!/bin/sh\n" +
 		"printf '%s' \"$*\" | tr '\\n' ' ' >> \"$DROVER_TEST_GH_LOG\"\nprintf '\\n' >> \"$DROVER_TEST_GH_LOG\"\n" +
 		"case \"$1 $2\" in\n" +
-		"'auth status'|'label create'|'issue edit') exit 0 ;;\n" +
+		"'auth status'|'label create'|'issue edit'|'issue comment'|'issue close') exit 0 ;;\n" +
 		"'label list') cat \"$DROVER_TEST_GH_FIXTURES/labels.json\" ;;\n" +
 		"'issue create') if [ -n \"$DROVER_TEST_GH_CREATE_FAILS\" ]; then echo 'gh: HTTP 502' >&2; exit 1; fi; echo https://github.com/o/r/issues/500 ;;\n" +
 		"'issue view') cat \"$DROVER_TEST_GH_FIXTURES/view-$3.json\" ;;\n" +
@@ -329,4 +331,175 @@ func TestCheckReportsAnUnlabeledIssue(t *testing.T) {
 	if !strings.Contains(read, `--search label:"drover:blocked","drover:deferred"`) || strings.Contains(read, "--label drover") {
 		t.Errorf("check read the mirrored issues with %q, want a search over the state labels", read)
 	}
+}
+
+// carriedPair is GH493 and GH494, two accepted bugs a synced project could
+// resolve with one change, each with an open issue labeled ready.
+func carriedPair(t *testing.T, dir, bin string) {
+	t.Helper()
+	withShelf(t, dir)
+	for _, n := range []string{"493", "494"} {
+		writeFile(t, filepath.Join(dir, "work", "GH"+n+"-bug-"+n+".md"),
+			"---\ntitle: Bug "+n+"\ndeps:\nissue: "+n+"\nkind: bug\n---\n\nRequirements:\n\n1. Fix "+n+".\n")
+		writeFile(t, filepath.Join(bin, "view-"+n+".json"),
+			`{"number":`+n+`,"title":"Bug `+n+`","body":"public text","state":"OPEN","labels":[{"name":"drover:ready"},{"name":"bug"}]}`)
+	}
+}
+
+// Folding one synced item into another carries its issue: the number joins the
+// parent's closes key, the issue is told which issue carries it and takes the
+// parent's state, and it stays open for finish to close on its disposition.
+// The folded id then answers with the parent.
+func TestSyncedFoldCarriesTheFoldedIssue(t *testing.T) {
+	dir := syncedProject(t)
+	bin, log := stubTrackerGH(t)
+	carriedPair(t, dir, bin)
+	t.Cleanup(func() { foldInto = "" })
+
+	var err error
+	capture(t, func() { err = execute(t, "fold", "GH494", "--into", "GH493") })
+	if err != nil {
+		t.Fatalf("fold: %v", err)
+	}
+	if body := readFile(t, filepath.Join(dir, "work", "GH493-bug-493.md")); !strings.Contains(body, "\ncloses: 494\n") {
+		t.Errorf("GH493 does not close #494:\n%s", body)
+	}
+	comments := callsTo(t, log, "issue comment 494")
+	if len(comments) != 1 || !strings.Contains(comments[0], "Carried by #493") {
+		t.Errorf("issue comments on #494: %q, want one naming #493", comments)
+	}
+	if closes := callsTo(t, log, "issue close"); len(closes) != 0 {
+		t.Errorf("fold closed an issue it carries: %q", closes)
+	}
+	for _, e := range callsTo(t, log, "issue edit 494") {
+		if strings.Contains(e, "drover:deferred") {
+			t.Errorf("the carried issue was labeled deferred: %s", e)
+		}
+	}
+
+	out := capture(t, func() { err = execute(t, "show", "GH494") })
+	if err != nil {
+		t.Fatalf("show GH494: %v", err)
+	}
+	for _, want := range []string{"GH494 is carried by GH493 (#494 is in its closes)", "GH493  Bug 493", "carries    #494"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("show GH494 lacks %q:\n%s", want, out)
+		}
+	}
+	capture(t, func() { err = execute(t, "run", "GH494", "--dry-run") })
+	if err == nil || !strings.Contains(err.Error(), "run drover run GH493") {
+		t.Errorf("run GH494: %v, want a miss naming drover run GH493", err)
+	}
+	capture(t, func() { err = execute(t, "unshelve", "GH494") })
+	if err == nil || !strings.Contains(err.Error(), "Work on GH493") {
+		t.Errorf("unshelve GH494: %v, want a refusal naming GH493", err)
+	}
+
+	out = capture(t, func() { err = execute(t, "status") })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "carries #494") || strings.Contains(out, "GH494 ") {
+		t.Errorf("status does not show one row for GH493 carrying #494:\n%s", out)
+	}
+	out = capture(t, func() { err = execute(t, "status", "--json") })
+	if err != nil || !strings.Contains(out, `"carries": [`) && !strings.Contains(out, `"carries":[494]`) {
+		t.Errorf("status --json lacks carries (%v):\n%s", err, out)
+	}
+}
+
+// Outside synced and the mirror a fold still carries the issue numbers onto
+// the parent, and writes nothing to a tracker.
+func TestFoldCarriesIssuesWithoutWritingTheTracker(t *testing.T) {
+	dir := registerProject(t, "")
+	withShelf(t, dir)
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	bin, log := stubTrackerGH(t)
+	writeFile(t, filepath.Join(dir, "work", "B01-keep.md"), "---\ntitle: Keep\ndeps:\n---\n\nRequirements:\n\n1. Keep.\n")
+	writeFile(t, filepath.Join(dir, "work", "B02-fold.md"), "---\ntitle: Fold\ndeps:\nissue: 41\ncloses: 41 42\n---\n\nRequirements:\n\n1. Fold.\n")
+	for _, n := range []string{"41", "42"} {
+		writeFile(t, filepath.Join(bin, "view-"+n+".json"), `{"number":`+n+`,"title":"r","body":"","state":"OPEN","labels":[]}`)
+	}
+	t.Cleanup(func() { foldInto = "" })
+	var err error
+	capture(t, func() { err = execute(t, "fold", "B2", "--into", "B1") })
+	if err != nil {
+		t.Fatalf("fold: %v", err)
+	}
+	if body := readFile(t, filepath.Join(dir, "work", "B01-keep.md")); !strings.Contains(body, "\ncloses: 41 42\n") {
+		t.Errorf("B1 does not close #41 and #42:\n%s", body)
+	}
+	for _, verb := range []string{"issue edit", "issue comment", "issue close"} {
+		if c := callsTo(t, log, verb); len(c) != 0 {
+			t.Errorf("fold wrote to the tracker outside synced and the mirror: %q", c)
+		}
+	}
+	capture(t, func() { err = execute(t, "show", "B2") })
+	if err != nil {
+		t.Errorf("show B2: %v", err)
+	}
+	capture(t, func() { err = execute(t, "review", "B2") })
+	if err == nil || !strings.Contains(err.Error(), "B2 was folded into B1") {
+		t.Errorf("review B2: %v, want a refusal naming B1", err)
+	}
+}
+
+// Under synced, once open-pr recorded a pull request, output meant for the
+// operator names the pair, show takes the PR number, and --json keeps the bare id.
+func TestSyncedOutputNamesTheIssueAndPullRequest(t *testing.T) {
+	dir := syncedProject(t)
+	bin, _ := stubTrackerGH(t)
+	carriedPair(t, dir, bin)
+	if err := openIn(t, dir).record(ledger.Row{ID: "GH493", Branch: "fix/gh493", PR: 510, Date: "2026-12-17"}); err != nil {
+		t.Fatal(err)
+	}
+
+	var err error
+	out := capture(t, func() { err = execute(t, "show", "GH493") })
+	if err != nil || !strings.Contains(out, "GH493/PR510  Bug 493") {
+		t.Errorf("show GH493 (%v) does not name the pair:\n%s", err, out)
+	}
+	out = capture(t, func() { err = execute(t, "show", "PR510") })
+	if err != nil || !strings.Contains(out, "GH493/PR510  Bug 493") {
+		t.Errorf("show PR510 (%v) does not show GH493:\n%s", err, out)
+	}
+	capture(t, func() { err = execute(t, "show", "PR999") })
+	if err == nil || !strings.Contains(err.Error(), "drover status") {
+		t.Errorf("show PR999: %v, want a miss naming drover status", err)
+	}
+	out = capture(t, func() { err = execute(t, "status", "--json") })
+	if err != nil || strings.Contains(out, "GH493/PR510") {
+		t.Errorf("status --json names the pair, or failed (%v):\n%s", err, out)
+	}
+	if got := eventRef(DriveEvent{ID: "GH493", PR: 510}); got != "GH493/PR510" {
+		t.Errorf("eventRef = %q", got)
+	}
+	if got := eventRef(DriveEvent{ID: "B7", PR: 510}); got != "B7" {
+		t.Errorf("eventRef outside GH = %q", got)
+	}
+	agents := capture(t, func() { err = execute(t, "agents") })
+	if err != nil || !strings.Contains(agents, "`GH340/PR512`") {
+		t.Errorf("drover agents under synced lacks the GH/PR line (%v)", err)
+	}
+}
+
+// A number two unmerged items both claim is answered by whichever finishes
+// first, for work the other may not have done.
+func TestCheckReportsAnIssueCarriedTwice(t *testing.T) {
+	dir := registerProject(t, "")
+	writeFile(t, filepath.Join(dir, "work", "B01-a.md"), "---\ntitle: A\ndeps:\ncloses: 7\n---\n\nRequirements:\n\n1. A.\n")
+	writeFile(t, filepath.Join(dir, "work", "B02-b.md"), "---\ntitle: B\ndeps:\ncloses: 7\n---\n\nRequirements:\n\n1. B.\n")
+	s := openIn(t, dir)
+	var got []Finding
+	s.addCarriedTwice(func(f Finding) { got = append(got, f) })
+	if len(got) != 1 || got[0].Kind != "CARRIED TWICE" || !strings.Contains(got[0].Message, "B1 and B2") {
+		t.Errorf("findings %+v, want one CARRIED TWICE naming B1 and B2", got)
+	}
+}
+
+// withShelf declares a shelf in a register fixture, which a fold needs.
+func withShelf(t *testing.T, dir string) {
+	t.Helper()
+	conf := filepath.Join(dir, ".drover.toml")
+	writeFile(t, conf, strings.Replace(readFile(t, conf), "reports = \"reports\"\n", "reports = \"reports\"\nshelf = \"shelved\"\n", 1))
 }

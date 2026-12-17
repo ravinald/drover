@@ -241,6 +241,10 @@ wording, so never match on it.
                       lacks the drover:deferred label: a tracker write shelve could
                       not make. drover unshelve <id>, then drover shelve <id>,
                       repairs it
+  CARRIED TWICE       two unmerged items name the same issue in their closes keys,
+                      so whichever finishes first answers it for work the other
+                      may not have done. link refuses the second claim; a hand
+                      edit does not
   NO CLOSES KEY       issues are owned by items and [frontmatter] declares no closes key,
                       so no item can name what it resolves: link exits 3 and finish
                       writes nothing to any of them
@@ -1100,6 +1104,7 @@ func (s *session) checkReport() CheckReport {
 	s.addIssueActivity(&rep, add)
 	s.addInstructions(add)
 	s.addBranchOverlaps(add)
+	s.addCarriedTwice(add)
 	rep.Overlaps = s.rangeOverlaps()
 
 	rep.OK = len(rep.Findings) == 0
@@ -1109,6 +1114,37 @@ func (s *session) checkReport() CheckReport {
 // addBranchOverlaps reports each accepted, unmerged item citing a file another
 // accepted, unmerged item's branch changes, with no deps edge between them:
 // the pair accept refuses, found here for items accepted before it did.
+// addCarriedTwice reports an issue two unmerged items both name in closes.
+// link refuses the second claim; a hand edit does not, and then whichever
+// finishes first answers the issue for work the other has not done.
+func (s *session) addCarriedTwice(add func(Finding)) {
+	by := map[int][]string{}
+	var numbers []int
+	for _, it := range s.backlog.Items {
+		id := it.ID.Bare()
+		if s.done(id) {
+			continue
+		}
+		for _, n := range backlog.Ints(it.Get(closesKey)) {
+			if len(by[n]) == 0 {
+				numbers = append(numbers, n)
+			}
+			by[n] = append(by[n], id)
+		}
+	}
+	sort.Ints(numbers)
+	for _, n := range numbers {
+		if ids := by[n]; len(ids) > 1 {
+			add(Finding{
+				Kind:    "CARRIED TWICE",
+				Message: fmt.Sprintf("#%d is in the closes key of %s", n, strings.Join(ids, " and ")),
+				Detail:  "keep it on the item that does the work and drop it from the others' closes lines; drover touch records the edit",
+				ID:      ids[0],
+			})
+		}
+	}
+}
+
 func (s *session) addBranchOverlaps(add func(Finding)) {
 	for _, it := range s.backlog.Items {
 		if s.done(it.ID.Bare()) || s.isScaffold(it) {
@@ -1185,8 +1221,12 @@ func (s *session) addMirror(rep *CheckReport, add func(Finding)) {
 		if err != nil {
 			continue
 		}
+		// A folded body's issue is carried by the item that took its
+		// requirements, and stays open until that item's finish closes it.
 		if n := issueOf(backlog.Item{Meta: meta}); n != 0 {
-			shelved = append(shelved, shelvedIssue{id.Bare(), path, n})
+			if _, carried := s.carrier(n); !carried {
+				shelved = append(shelved, shelvedIssue{id.Bare(), path, n})
+			}
 		}
 	}
 	if len(mirrored) == 0 && len(shelved) == 0 {

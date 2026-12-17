@@ -217,7 +217,12 @@ type Show struct {
 	// row per issue nobody has judged yet. Ledger-only: show reaches no tracker,
 	// so these carry no issue title and no tracker state.
 	Dispositions []ledger.Resolution `json:"dispositions,omitempty"`
-	Done         bool                `json:"merged"`
+	// Carries is every other issue the closes key names, each resolved by this
+	// item's change; CarriedFor is the id show was asked about when another
+	// item now speaks for it.
+	Carries    []int  `json:"carries,omitempty"`
+	CarriedFor string `json:"carried_for,omitempty"`
+	Done       bool   `json:"merged"`
 	// PR is the pull request from the item's branch, with its URL and the
 	// head's check conclusion. Absent when the forge lists none, or the project
 	// has no branches; a read that did not complete is present with its error.
@@ -337,6 +342,14 @@ An item written by new --continues prints "continues" naming the merged item
 whose issue it carries on, and that merged item prints "continued by" naming
 each successor; --json carries them as continues and continued_by.
 
+An item whose closes key names issues besides its own prints "carries" with
+each: reports resolved by this item's change, which finish closes on the
+disposition a review records. A folded id, or a GH id whose issue another item
+carries, shows that item under a first line saying so (carried_for in --json);
+every other command refuses it by name. Under [github] mode = "synced" the
+header names an item with a pull request as GH493/PR510, and PR510 is accepted
+wherever an id is, read from the pull request drover recorded.
+
 detail appends the item's body: everything below the frontmatter fence, which
 is the prompt a run is handed, printed as it sits on disk. With --json it adds
 the same text as body.`,
@@ -389,7 +402,7 @@ the same text as body.`,
 			return err
 		}
 		s.offline = showNoTracker
-		it, err := s.item(args[0])
+		it, carried, err := s.shownItem(args[0])
 		if err != nil {
 			return err
 		}
@@ -412,6 +425,7 @@ the same text as body.`,
 		// The undisposed half comes from the shared definition, so show cannot
 		// disagree with finish and check about which issues are still open
 		// questions. resolve's help promises this listing.
+		sh.Carries, sh.CarriedFor = carriedIssues(it), carried
 		sh.Dispositions = s.ledger.Resolutions(id)
 		for _, n := range undisposed(s.ledger, id, backlog.Ints(it.Get(closesKey))) {
 			sh.Dispositions = append(sh.Dispositions, ledger.Resolution{Issue: n})
@@ -511,7 +525,12 @@ the same text as body.`,
 func (sh Show) print(cfg *config.Config) {
 	s := sh.s
 	tint := colorFor(os.Stdout)
-	fmt.Printf("%s  %s\n", sgr(sh.ID, pal.ID, tint), sh.Title)
+	if sh.CarriedFor != "" && s != nil {
+		if _, why, ok := s.carriedByBare(sh.CarriedFor); ok {
+			fmt.Println(why)
+		}
+	}
+	fmt.Printf("%s  %s\n", sgr(s.ref(sh.ID), pal.ID, tint), sh.Title)
 	stateRole := pal.state(sh.State)
 	if sh.Parked != nil {
 		stateRole = pal.Fail
@@ -532,6 +551,9 @@ func (sh Show) print(cfg *config.Config) {
 		fmt.Printf("  held by    %s\n", m.line())
 	}
 	fmt.Printf("  body       %s  (%d numbered %s)\n", sh.Path, sh.Reqs, plural(sh.Reqs, "requirement", "requirements"))
+	if len(sh.Carries) > 0 {
+		fmt.Printf("  carries    %s  (finish closes each on its disposition)\n", strings.TrimPrefix(carriesTextAll(sh.Carries), "carries "))
+	}
 	for i, o := range sh.Operator {
 		label := "  operator   "
 		if i > 0 {
@@ -827,8 +849,28 @@ func (s *session) warnKnown(w io.Writer, id string) {
 		return
 	}
 	fmt.Fprintf(w, "%s: %d known %s left on the branch by a review, merging knowingly:\n",
-		id, len(known), plural(len(known), "defect", "defects"))
+		s.ref(id), len(known), plural(len(known), "defect", "defects"))
 	for _, k := range known {
 		fmt.Fprintf(w, "  %s  %s\n", k.Date, k.Text)
 	}
+}
+
+// shownItem is the item show prints for an argument: the item itself, or for
+// an id another item now speaks for, that item and the id it was asked about.
+// show is a read, so it follows the pointer where every other command refuses.
+func (s *session) shownItem(arg string) (backlog.Item, string, error) {
+	bare := s.current(arg)
+	if id, err := s.parseID(bare); err == nil {
+		if st, _ := s.resolve(bare); st == idShelved || st == idAbsent {
+			if parent, why, ok := s.carriedBy(id); ok {
+				if showJSON {
+					fmt.Fprintln(errOut, "note: "+why)
+				}
+				it, err := s.item(parent)
+				return it, id.Bare(), err
+			}
+		}
+	}
+	it, err := s.item(bare)
+	return it, "", err
 }

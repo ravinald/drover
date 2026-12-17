@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/ravinald/drover/internal/backlog"
+	"github.com/ravinald/drover/internal/ledger"
 	"github.com/spf13/cobra"
 )
 
@@ -26,6 +27,14 @@ renumbered after its last, through the write amend makes: the replaced list is
 kept, and the body row and an amend row naming <from> as where the
 requirements moved from are appended to the ledger. <from> is then shelved.
 
+The issues travel with the requirements. <from>'s issue and every number in
+its closes key join the closes key of <to> through link's write, so finish
+answers whoever filed them when <to> merges, on the disposition a review
+records for each. Under a mirror the folded issue is not closed as not
+planned: it gets a comment naming the issue that carries it and <to>'s state
+label, and stays open for finish. <from> then answers with <to>: drover show
+<from> prints <to>, and a command naming <from> exits 3 naming <to>.
+
 It prints every moved line that names either id or a requirement number, since
 the move renumbered them and a reference to "R2 of <from>" now means something
 else. Rewrite those by hand, then record the edit with drover touch <to>.
@@ -33,8 +42,9 @@ else. Rewrite those by hand, then record the edit with drover touch <to>.
 Refused, with exit 3 and nothing written, when either item is a scaffold or has
 merged, when the deps line of <to> names <from> (the dependency has to land
 first, so they are not one change), when another item depends on <from>, when
-the shelf cannot take it, and when the combined list would pass [backlog]
-fold_max.`,
+the shelf cannot take it, when the combined list would pass [backlog]
+fold_max, and when <from> names issues and link refuses one: no closes key
+declared, an issue owned elsewhere, or a tracker it cannot read.`,
 	Example: `  drover fold 9 --into 7            # 7 gains 9's requirements as R5..R7; 9 is shelved
   drover show 7                     # read the combined list
   drover touch 7 --reason "rewrote references the fold renumbered"`,
@@ -95,9 +105,18 @@ fold_max.`,
 		if err != nil {
 			return err
 		}
+		// The issues travel with the requirements, so finish answers whoever
+		// filed them when the item that now holds the work merges. Linked first:
+		// link checks each number against the tracker and refuses, writing
+		// nothing, before the fold has moved anything.
+		if carried := foldedIssues(from); len(carried) > 0 {
+			if err := s.link(to, carried); err != nil {
+				return err
+			}
+		}
 		moved := renumber(fromList, have)
 		list := strings.TrimRight(toList, "\n") + "\n" + moved
-		if err := s.replaceList(to, list, have+add, "folds "+fid+" into "+tid, fid); err != nil {
+		if err := s.replaceList(to, list, have+add, ledger.FoldNote(fid, tid), fid); err != nil {
 			return err
 		}
 		dest, err := moveBody(from.Path, dir)
@@ -106,7 +125,9 @@ fold_max.`,
 				tid, fid, fid, err, fid)
 		}
 		fmt.Printf("shelved: %s -> %s\n", fid, rel(s.cfg.Root, dest))
-		s.mirrorShelved(from.ID, dest)
+		if issueOf(from) == 0 {
+			s.mirrorShelved(from.ID, dest)
+		}
 		if refs := movedReferences(moved, fid, tid); len(refs) > 0 {
 			fmt.Printf("These moved lines name an id or a requirement number the fold may have changed:\n")
 			for _, l := range refs {
@@ -116,6 +137,21 @@ fold_max.`,
 		}
 		return nil
 	},
+}
+
+// foldedIssues are the issues a folded item answered for: its own and every
+// one in its closes key.
+func foldedIssues(it backlog.Item) []int {
+	var out []int
+	if n := issueOf(it); n != 0 {
+		out = append(out, n)
+	}
+	for _, n := range backlog.Ints(it.Get(closesKey)) {
+		if !containsInt(out, n) {
+			out = append(out, n)
+		}
+	}
+	return out
 }
 
 // numberedList is the text of an item's numbered list, as amend replaces it.
