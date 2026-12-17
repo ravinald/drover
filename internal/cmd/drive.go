@@ -46,6 +46,10 @@ type pass struct {
 	// the difference between a review that found nothing and one that found
 	// something it was not allowed to write down.
 	refused bool
+	// liveOpened is whether a live check's failure opened the round this pass
+	// reviewed, which gives a refusal at the cap one more way out: the check
+	// passing.
+	liveOpened bool
 	// body is the digest of the item file read once the session ended, and
 	// after.LastBody is the last one drover recorded. A difference is a write
 	// none of drover's commands made. exact is the same file's exact-bytes
@@ -691,9 +695,12 @@ reads it (an audit, no request for changes, no sent-back block standing in the
 body), re-enters at the merge path rather than at its implement run: catch-up
 with the trunk, the verify command on a merged tree, the merge gate, the pull
 request, the merge and the finish, with no session launched. A catch-up that
-would conflict goes to [supervise] resolve_conflict, with the worktree kept. Any
-other latest review, a request for changes or a needs_decision with no amend
-since, drives as before. --dry-run names the review an item resumes from.
+would conflict goes to [supervise] resolve_conflict, with the worktree kept. So
+does a needs_decision park at [review] max_review_rounds that ended a round a
+live failure opened, once drover live passed on the head that review read and
+that head is still the branch tip. Any other latest review, a request for
+changes or a needs_decision with no amend since, drives as before. --dry-run
+names what an item resumes from.
 
 --dry-run resolves the same queue under the same merge gate, so an item it
 reports as skipped is one the run skips and the count is what the run would
@@ -2326,6 +2333,7 @@ func (s *session) driveItem(ctx context.Context, it backlog.Item, reviewer strin
 			return park(v, passSentence(v, ledger.StageReview, rp, "the review", reviewer, oc.LogPath))
 		case passNeedsDecision:
 			d.setDetail(decisionDetail(rp))
+			rp.liveOpened = s.openedByLive(d.ID)
 			d.decision = passDecision(d.ID, rp)
 			return park(v, passSentence(v, ledger.StageReview, rp, "the review", reviewer, oc.LogPath))
 		default:
@@ -2344,6 +2352,9 @@ func (s *session) mergeResume(it backlog.Item) string {
 		return ""
 	}
 	id := it.ID.Bare()
+	if run, answered := s.liveAnswered(id); answered {
+		return fmt.Sprintf("live check %s passing on %s, which answers the review the cap refused", run.Check, shortSHA(run.Head))
+	}
 	if token, date, stale, ok := s.ledger.Pass(id); ok && !stale {
 		return fmt.Sprintf("the drive's review pass of %s (%s)", date, token)
 	}
@@ -3132,7 +3143,7 @@ func passDecision(id string, p pass) string {
 		return repeatDecisionNext(id, p.after.RefusedReqs, p.after.RefusedFindings)
 	}
 	if p.refused {
-		return capDecisionNext(id, p.after.RefusedFindings)
+		return capDecisionNext(id, p.after.RefusedFindings, p.liveOpened)
 	}
 	return decisionNext(id, p.after.Operator)
 }
@@ -3141,8 +3152,16 @@ func passDecision(id string, p pass) string {
 // findings are the unmerged item's own, so every option keeps them with the
 // item: change the contract, meet a requirement by hand, retire the item, or
 // send them back past the cap.
-func capDecisionNext(id, findings string) string {
-	return "read " + keptFindings(findings) + " and decide: drover amend " + id + " -f <file> --reason \"<why>\" to change the contract, " +
+//
+// When a live failure opened the round, the findings may ask only for that
+// check to pass, which no session can supply: `drover live` passing on the head
+// the review read answers them, and the next drive resumes at the merge.
+func capDecisionNext(id, findings string, liveOpened bool) string {
+	live := ""
+	if liveOpened {
+		live = "drover live " + id + " if they ask only for the live check to pass on this head, "
+	}
+	return "read " + keptFindings(findings) + " and decide: " + live + "drover amend " + id + " -f <file> --reason \"<why>\" to change the contract, " +
 		"drover signoff " + id + " <n> \"<what was checked>\" for an [operator] requirement a person met, drover shelve " + id +
 		", or drover request-changes " + id + " -f " + findingsArg(findings) + " --over-limit to send them back anyway; then drover drive " + id
 }
@@ -5191,7 +5210,10 @@ func (s *session) runItemVerify(ctx context.Context, id, dir, gate string) (code
 	// by the same gate on the trunk alone, and the item's own run is the one a
 	// trend of this project's gate times is about.
 	if err == nil && ctx.Err() == nil && s.verifyID != id {
-		s.verifyID, s.verifyMS = id, max(took.Milliseconds(), 1)
+		s.verifyID, s.verifyMS, s.verifyHead = id, max(took.Milliseconds(), 1), ""
+		if code == 0 {
+			s.verifyHead, _ = revParse(dir, "HEAD")
+		}
 	}
 	fmt.Fprintf(errOut, "  · %s: the verify command exited %d after %s\n", id, code, took.Round(time.Millisecond))
 	return code, string(b), err

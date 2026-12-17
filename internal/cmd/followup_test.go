@@ -252,7 +252,7 @@ func TestDriveEndsEachItemOnItsNextStep(t *testing.T) {
 		{"scaffold", DriveItem{ID: "3", Outcome: outcomeSkipped, Park: stateScaffold}, "write them in work/03-x.md, then drover accept 3", false, "", ""},
 		{"drafted scaffold", DriveItem{ID: "3", Outcome: outcomeSkipped, Park: stateScaffold}, "read them in work/03-x.md, then drover accept 3", true, "", ""},
 		{"ran, unnamed", DriveItem{ID: "3", Outcome: outcomeSkipped, Park: stateRan}, "drover drive 3 to resume it by name", false, "", ""},
-		{"at the cap", DriveItem{ID: "3", Outcome: outcomeParked, Park: passNeedsDecision, decision: capDecisionNext("3", "reports/03-x.refused-1.md")},
+		{"at the cap", DriveItem{ID: "3", Outcome: outcomeParked, Park: passNeedsDecision, decision: capDecisionNext("3", "reports/03-x.refused-1.md", false)},
 			"read reports/03-x.refused-1.md and decide: drover amend 3", false, "", "drover split"},
 		{"no_record", DriveItem{ID: "3", Outcome: outcomeParked, Park: passSilent}, "drover drive 3, or record", false, "", ""},
 		{"denied paths", DriveItem{ID: "3", Outcome: outcomeParked, Park: "protected_paths", PR: 12}, "merge PR #12 by hand, then drover finish 3", false, "", ""},

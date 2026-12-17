@@ -223,11 +223,17 @@ names none; live: none opts it out. drover runs its argv from the project root
 with DROVER_ITEM, DROVER_BRANCH and DROVER_SHA in the environment, holding its
 lock across every drive and project on this host.
 
+A pass also answers a review the round cap refused, when a failure of this
+check opened that round and the head the review read is still the branch tip:
+the findings asked for evidence no session can produce, and the next drive
+resumes at the merge path without another review.
+
 It exits as the check did: 0 passed, 4 could not reach what it checks, and any
 other code a failure. A check whose lock stays held past [live] wait exits 3.
 It runs against real hosts, so it refuses inside a session drover launched.`,
 	Example: `  drover live 7                     # run 7's check on its branch head
-  drover open-pr 7                  # opens once that head passed`,
+  drover open-pr 7                  # opens once that head passed
+  drover drive 7 --dry-run          # a cap park the pass answered resumes at the merge`,
 	Args: needID("live <id>"),
 	RunE: func(c *cobra.Command, args []string) error {
 		if runner.Launched() {

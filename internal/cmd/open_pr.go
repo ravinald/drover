@@ -456,6 +456,17 @@ func (s *session) reviewPassedTo(w io.Writer, it backlog.Item) error {
 			id, token, date, passPassed)
 		token = passPassed
 	}
+	// The review that parked on the cap read the code and wanted only evidence
+	// a session cannot produce, a live pass. That pass, on the head the review
+	// read, is the answer it was waiting for; asking another review to read it
+	// buys a fresh audit of a branch every earlier pass has traced.
+	if ok && !stale && token == passNeedsDecision {
+		if run, answered := s.liveAnswered(id); answered {
+			fmt.Fprintf(w, "%s: the review of %s parked on the cap over a live failure, and live check %s has passed on %s since; reading it as %q\n",
+				id, date, run.Check, shortSHA(run.Head), passPassed)
+			token = passPassed
+		}
+	}
 	switch {
 	case ok && stale && s.reviewedSincePass(id):
 		// A review drover did not drive ran after the pass row, so the pass is
@@ -596,10 +607,15 @@ func (s *session) headReviewed(it backlog.Item, branch string) error {
 
 // capRefusalStands reports a request for changes the cap refused that nothing
 // has answered since, with the findings file its row names. An amend, a
-// signoff or a passing review answers it. A send-back past the cap does not:
-// it hands the findings to the branch, and only a later passing review says
-// the branch closed them.
+// signoff or a passing review answers it, and so does the live check passing
+// on the reviewed head when a live failure opened that review
+// (ledger.LiveAnsweredRefusal). A send-back past the cap does not: it hands
+// the findings to the branch, and only a later passing review says the branch
+// closed them.
 func (s *session) capRefusalStands(id string) (findings string, ok bool) {
+	if _, answered := s.liveAnswered(id); answered {
+		return "", false
+	}
 	for _, r := range s.ledger.Rows {
 		if r.ID != id {
 			continue
@@ -612,6 +628,45 @@ func (s *session) capRefusalStands(id string) (findings string, ok bool) {
 		}
 	}
 	return findings, ok
+}
+
+// liveAnswered is ledger.LiveAnsweredRefusal held to the branch as it stands:
+// the passing run's head must still be the branch tip, locally and on origin
+// where origin has the branch. A commit after the review is code nobody read,
+// and evidence about the head before it answers nothing about that commit.
+func (s *session) liveAnswered(id string) (ledger.LiveRun, bool) {
+	run, ok := s.ledger.LiveAnsweredRefusal(id)
+	if !ok || !s.cfg.Git.On() {
+		return ledger.LiveRun{}, false
+	}
+	it, err := s.item(id)
+	if err != nil {
+		return ledger.LiveRun{}, false
+	}
+	branch, err := s.branchFor(it)
+	if err != nil {
+		return ledger.LiveRun{}, false
+	}
+	tip, err := revParse(s.cfg.Root, branch)
+	if err != nil || !strings.HasPrefix(tip, run.Head) && !strings.HasPrefix(run.Head, tip) {
+		return ledger.LiveRun{}, false
+	}
+	if remote, err := revParse(s.cfg.Root, "refs/remotes/origin/"+branch); err == nil && remote != tip {
+		return ledger.LiveRun{}, false
+	}
+	return run, true
+}
+
+// openedByLive reports whether the latest send-back on id came from a live
+// check, so the round now under review began with evidence rather than code.
+func (s *session) openedByLive(id string) bool {
+	source := ""
+	for _, r := range s.ledger.Rows {
+		if r.ID == id && r.Changes != "" {
+			source = r.ChangesSource
+		}
+	}
+	return source == ledger.ChangesLive
 }
 
 // blockStands reports whether the item file carries a sent-back block nobody
@@ -685,5 +740,5 @@ func (s *session) capRefused(id string) error {
 		"the latest review of %s wanted to send work back at [review] max_review_rounds, and the cap refused it: "+
 			"the findings in %s are this item's own and nothing has answered them.\n"+
 			"Decide them first: %s",
-		id, keptFindings(findings), capDecisionNext(id, findings))}
+		id, keptFindings(findings), capDecisionNext(id, findings, s.openedByLive(id)))}
 }

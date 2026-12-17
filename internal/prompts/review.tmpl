@@ -8,7 +8,8 @@ with their defaults.
 
 Same data as the prompt, plus: .Requirements (each .Num .Text .Operator) .SelfReport .Outcome .LogPath
 .Level .By .Independent .Closes .Runs .Reviews .Audits .Rounds .MaxReviewRounds .Capped .Recent,
-and .Repeated. .Modified, .Named, .Unnamed and .ScopeUnavailable are what the
+and .Repeated. .SinceReview is the branch's delta since the last review read it
+(.Head empty on a first review) and .Passed what drover recorded passing on the head. .Modified, .Named, .Unnamed and .ScopeUnavailable are what the
 branch changed against what the body names. .Changes is the section the last review sent back and
 .ChangesHeading its heading, with .Cleared true when that section holds a block
 `drover close-changes` discharged rather than findings; .Guarantees is what every pass so
@@ -315,6 +316,47 @@ Your row supersedes that one — the most recent wins, in either direction. A
 level does not settle the way a disposition does: it claims how hard somebody
 looked at this pass's tree, and the tree changed between passes, so two agreeing
 levels are evidence about two different artifacts.
+{{ end }}
+{{- with .SinceReview }}{{ if .Head }}
+--- since the last review ---
+The review of {{ .Date }} read {{ .Head }} and recorded {{ .Result }}.
+{{- if .Unavailable }}
+What the branch gained since could not be read: {{ .Unavailable }}.
+Audit the branch whole, and say in your note that the delta was unavailable.
+{{- else if not .Commits }}
+No commit of the branch's own has landed since, only merges of the trunk if
+anything: the work under review is the work that review read.
+{{- else }}
+{{ len .Commits }} commit{{ if ne (len .Commits) 1 }}s{{ end }} since, merges of the trunk left out:
+{{- range .Commits }}
+  {{ .Abbrev }} {{ .Subject }} ({{ .Lines }} lines)
+{{- end }}
+Files they touched:
+{{- range .Files }}
+  {{ . }}
+{{- end }}
+{{- end }}
+--- end since ---
+
+Audit this delta. Trace every requirement as the level asks, but a request for
+changes carries findings in code these commits wrote or changed, and findings
+that would break something in use wherever they sit. A defect in code these
+commits did not touch is one the last review read and passed: it is
+`REPORT-ONLY`, written in your audit note under its own heading for the
+operator, and it costs no round. Sending the branch back over it starts a round
+about code nothing in this round changed, and rounds like that are where most
+of this loop's sessions have gone.
+{{ end }}{{ end }}
+{{- if .Passed }}
+Already established on this head by drover itself, not claimed by a session:
+{{- range .Passed }}
+  - {{ . }}
+{{- end }}
+
+Do not run these again. Run a test only to confirm or refute a finding you are
+writing, and then the test or package that bears on it, not the suite. Leave
+any test cache on (Go's `-count=1` turns it off): a cached result on this exact
+tree is the same answer a rerun would give, minutes later.
 {{ end }}
 {{- if .SelfReport }}
 --- what the run claimed ---

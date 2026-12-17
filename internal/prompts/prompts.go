@@ -433,8 +433,27 @@ func (d Destination) Wrap(indent int) string {
 // consumer reads the keys, and the two spellings have to be decided rather than
 // inherited from Go.
 type Commit struct {
-	Abbrev string `json:"abbrev"`
-	Lines  int    `json:"lines"`
+	Abbrev  string `json:"abbrev"`
+	Lines   int    `json:"lines"`
+	Subject string `json:"subject,omitempty"`
+}
+
+// SinceReview is what the branch gained after the last review read it: the
+// head that review recorded, its result, the commits since with merges of the
+// trunk left out, and the files they touched. Head is empty when no review
+// recorded one, and Unavailable says why git could not list the rest.
+//
+// It exists so a review after a send-back can audit the delta. Without it each
+// pass reads the whole branch fresh, and a full re-read of code the last pass
+// already passed finds a new edge in it about as often as it finds anything in
+// the fix: most later rounds in the projects measured were made that way.
+type SinceReview struct {
+	Head        string   `json:"head"`
+	Date        string   `json:"date"`
+	Result      string   `json:"result"`
+	Commits     []Commit `json:"commits"`
+	Files       []string `json:"files"`
+	Unavailable string   `json:"unavailable,omitempty"`
 }
 
 // Recent is the last few commits on an item's branch, or why there are none.
@@ -582,6 +601,13 @@ type Data struct {
 	// Recent is how big the last commits on this item's branch were, or why git
 	// could not say.
 	Recent Recent
+	// SinceReview is the branch's delta since the last review read it.
+	// Review-only, and empty on a first review.
+	SinceReview SinceReview
+	// Passed is what drover itself recorded passing on the branch's current
+	// head (the verify command, a live check), as sentences. Review-only. A
+	// session's claim that its tests passed is the self-report, not this.
+	Passed []string
 	// Modified is how many source files this branch changed, Unnamed the ones
 	// the item body never mentions, and ScopeUnavailable why git could not say.
 	// Review-only: the question they answer is whether the work is still this
@@ -832,7 +858,10 @@ func Sample() Data {
 			Applied: "closed", Unavailable: "sample reason", Settled: true, Amended: "2026-01-01",
 		}},
 		Runs: 1, Reviews: 1, Audits: 1,
-		Recent:           Recent{Commits: []Commit{{Abbrev: "abc1234", Lines: 1}}, Unavailable: "sample reason"},
+		Recent: Recent{Commits: []Commit{{Abbrev: "abc1234", Lines: 1, Subject: "sample subject"}}, Unavailable: "sample reason"},
+		SinceReview: SinceReview{Head: "abc1234", Date: "2026-01-01", Result: "changes_requested",
+			Commits: []Commit{{Abbrev: "def5678", Lines: 1, Subject: "sample subject"}}, Files: []string{"sample.go"}, Unavailable: "sample reason"},
+		Passed:           []string{"the verify command passed on abc1234"},
 		Modified:         1,
 		Unnamed:          []string{"sample.go"},
 		ScopeUnavailable: "sample reason",
