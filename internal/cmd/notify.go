@@ -102,7 +102,7 @@ func ntfyTitle(e DriveEvent) string {
 	if e.ID == "" {
 		return "drover: " + e.Project
 	}
-	return "drover: " + e.Project + " " + e.ID
+	return "drover: " + e.Project + " " + eventRef(e)
 }
 
 // tokenLoose is the warning for a token file group or others can read, empty

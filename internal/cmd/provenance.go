@@ -229,6 +229,36 @@ const (
 	secondIndent = 6
 )
 
+// carriesText names the issues a row carries, the first three and a count of
+// the rest, so a parent with a long list keeps its line.
+func carriesText(numbers []int) string {
+	if len(numbers) == 0 {
+		return ""
+	}
+	shown := numbers
+	if len(shown) > 3 {
+		shown = shown[:3]
+	}
+	refs := make([]string, len(shown))
+	for i, n := range shown {
+		refs[i] = "#" + strconv.Itoa(n)
+	}
+	out := "carries " + strings.Join(refs, ", ")
+	if rest := len(numbers) - len(shown); rest > 0 {
+		out += fmt.Sprintf(" +%d", rest)
+	}
+	return out
+}
+
+// carriesTextAll is carriesText without the cut, for show, which has the room.
+func carriesTextAll(numbers []int) string {
+	refs := make([]string, len(numbers))
+	for i, n := range numbers {
+		refs[i] = "#" + strconv.Itoa(n)
+	}
+	return "carries " + strings.Join(refs, ", ")
+}
+
 // secondLine is a row's provenance as the table prints it under the row, plain.
 // A merged row's line ends in a tab: rtk filters a line at a time, so this line
 // has to say on its own that it belongs to a merged row for the drover-status
@@ -264,6 +294,9 @@ func (r Row) secondLine(now time.Time, editorWidth int, branch string) string {
 	}
 	if branch != "" {
 		edited = padRunes(edited, editorWidth) + "  " + branch
+	}
+	if c := carriesText(r.Carries); c != "" {
+		edited = padRunes(edited, editorWidth) + "  " + c
 	}
 	return fmt.Sprintf("%s%-*s %s%-*s %s%-*s %s%s", indent,
 		originWidth, trunc(origin, originWidth),

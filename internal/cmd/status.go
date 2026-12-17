@@ -91,6 +91,10 @@ type Row struct {
 	// Issue is the tracker issue the item's frontmatter issue key names, absent
 	// when it names none.
 	Issue int `json:"issue,omitempty"`
+	// Carries is every other issue the item's closes key names: reports that
+	// came in separately and are resolved by this item's change. An issue
+	// carried this way has no row of its own.
+	Carries []int `json:"carries,omitempty"`
 	// Requirements is how many numbered requirements a scaffold already carries,
 	// set on scaffold rows only. Absent means none are written yet; present means
 	// the list waits on accept rather than on an author.
@@ -258,6 +262,9 @@ Under each row a second line, dim and indented to the id, says where the item
 came from and who last wrote it, in fixed-width fields so a column scans:
 ORIGIN (28), CREATED (12), EDITED (12), EDITOR, then BRANCH for an item not
 merged whose work a ledger row recorded on a branch, cut in the middle to fit.
+An item that carries other issues ends the line with "carries #494, #495", the
+first three and a count of the rest; a carried issue has no row of its own, and
+--json lists them as carries.
       operator intake #44           Oct 27 09:21  Oct 27 10:02 accept · operator
 On a terminal a header names the columns of both lines and the footer keys the
 markers printed; a pipe gets neither.
@@ -759,6 +766,7 @@ func (s *session) rows() []Row {
 			Current:     current != "" && it.ID.Bare() == current,
 			Severity:    it.Get(s.cfg.Severity.Key),
 			Issue:       issueOf(it),
+			Carries:     carriedIssues(it),
 			Drive:       s.ledger.DriveOf(it.ID.Bare()),
 			Usage:       spent[it.ID.Bare()],
 		}

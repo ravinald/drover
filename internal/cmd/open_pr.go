@@ -402,7 +402,11 @@ history of one contract across two places.`,
 			what = "pull request opened"
 		}
 		if p.Number > 0 {
-			fmt.Fprintf(os.Stdout, "%s: %s %s for %s\n", it.ID.Bare(), what, s.prRefTo(os.Stdout, p.Number, ""), branch)
+			named := it.ID.Bare()
+			if s.cfg.Synced() {
+				named = fmt.Sprintf("%s/PR%d", named, p.Number)
+			}
+			fmt.Fprintf(os.Stdout, "%s: %s %s for %s\n", named, what, s.prRefTo(os.Stdout, p.Number, ""), branch)
 		} else {
 			fmt.Fprintf(os.Stdout, "%s: %s for %s (gh printed no number)\n", it.ID.Bare(), what, branch)
 		}

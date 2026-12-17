@@ -1585,6 +1585,33 @@ func (l *Ledger) PR(id string) (number int, branch string) {
 	return number, branch
 }
 
+// ItemForPR is the item that last recorded pull request number, so an operator
+// who arrives from the pull request can name the item by it.
+func (l *Ledger) ItemForPR(number int) (string, bool) {
+	id := ""
+	for _, r := range l.Rows {
+		if r.PR == number && r.ID != DriveRowID {
+			id = r.ID
+		}
+	}
+	return id, id != ""
+}
+
+// FoldedInto is the item whose list took id's requirements in a fold. amend
+// --move names the other item on both rows, so the fold's own note is what
+// tells the item that took the list from the one that gave a requirement up.
+func (l *Ledger) FoldedInto(id string) (string, bool) {
+	for i := len(l.Rows) - 1; i >= 0; i-- {
+		if r := l.Rows[i]; r.Amend != nil && r.Amend.Moved == id && r.Note == FoldNote(id, r.ID) {
+			return r.ID, true
+		}
+	}
+	return "", false
+}
+
+// FoldNote is the note a fold's amend row carries.
+func FoldNote(from, into string) string { return "folds " + from + " into " + into }
+
 // IDs returns every item id the ledger mentions, sorted for stable output. A
 // drive's own rows name no item and are left out.
 func (l *Ledger) IDs() []string {

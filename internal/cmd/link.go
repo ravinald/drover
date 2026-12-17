@@ -39,7 +39,12 @@ differ. So an owned issue is accepted when the linking item declares that
 owner on its deps: line — the inheritance rule follow-ups and intake already
 read orphaning by — and the link is reported as inherited rather than silent.
 
-Idempotent. A number already in the key is reported and exits 0.`,
+Idempotent. A number already in the key is reported and exits 0.
+
+Under a mirror, each issue added other than the item's own gets one comment
+naming the issue that carries it and the item's state label, which under
+synced follows the item from then on, so whoever filed it sees the work move.
+finish closes it on its disposition.`,
 	Example: `  drover link B36 259               # the run fixed it; finish closes it
   drover link B36 259 260           # several at once
   drover link B36 259               # again: already linked, exit 0
@@ -123,6 +128,7 @@ func (s *session) link(it backlog.Item, numbers []int) error {
 	}
 
 	fmt.Printf("linked: %s now closes %s (%s)\n", id, s.registerRefsTo(os.Stdout, widened), rel(s.cfg.Root, it.Path))
+	s.mirrorCarried(it, add)
 	if s.done(id) {
 		fmt.Printf("  ! %s is recorded done, so finish has already run. Re-run it to apply a disposition on %s\n",
 			id, s.registerRefsTo(os.Stdout, add))

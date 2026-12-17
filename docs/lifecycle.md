@@ -243,7 +243,9 @@ An amend changes what the next review measures, so it sets the item's review his
 
 When two accepted items turn out to be one change, `drover fold <from> --into <to>` makes them one: it appends the numbered requirements of `<from>` to the list of `<to>`, renumbered after its last, through the same write and ledger rows `amend --moved` records, then shelves `<from>`.
 It prints each moved line naming either id or a requirement number, because the renumbering moved what those references point at; rewrite them and record the edit with `drover touch`.
-It refuses, writing nothing, when either item is a scaffold or merged, when `<to>` depends on `<from>`, when another item depends on `<from>`, and when the combined list would pass [`[backlog] fold_max`](configuration.md#backlog).
+The issues go with the requirements: `<from>`'s own issue and every number in its `closes` key join the `closes` key of `<to>` through `link`'s write, so `finish` answers each when `<to>` merges, and under a mirror the folded issue gets a comment naming its carrier instead of closing as not planned (see [Mirror](concepts.md#mirror)).
+From then on `<from>` answers with `<to>`: `show` prints `<to>`, and other commands, `unshelve` included, stop and name it.
+It refuses, writing nothing, when either item is a scaffold or merged, when `<to>` depends on `<from>`, when another item depends on `<from>`, when the combined list would pass [`[backlog] fold_max`](configuration.md#backlog), and when `link` refuses one of `<from>`'s issues.
 `check` and `accept` suggest a candidate pair as a note: two unmerged items whose cited line ranges overlap in one file.
 
 Do it before sending the item back.
@@ -272,7 +274,7 @@ drover check
 Exit 0 clean, exit 2 on findings, exit 1 if it could not run the validation at all.
 Put it in CI; run it after any rename.
 
-Findings are `NO BACKLOG`, `NO SHELF`, `SHELF IS BACKLOG`, `NO VERIFY`, `UNDECLARED KEY`, `NO REQUIREMENTS`, `UNREADABLE`, `BAD VALUE`, `BAD RUNNER`, `BRIDGE SIGNED OUT`, `BRIDGE UNREACHABLE`, `BRIDGE VERSION`, `BAD LEDGER`, `ORPHAN ROW`, `SHELF CLASH`, `MISSING DEP`, `BAD DEPS`, `BRANCH CYCLE`, `MISSING REPORT`, `BAD REGISTER`, `NO LABEL`, `NO REGISTER`, `DUPLICATE ISSUE`, `ORPHANED FOLLOW-UP`, `NO CLOSES KEY`, `UNLINKED`, `NO DISPOSITION`, `UNMIRRORED`, `MIRROR DRIFT`, `MIRROR STALE`, `MIRROR SHELVED`, `UNLABELED`, `ISSUE COMMENTS`, `OPEN REMAINDER`, `OPEN AFTER MERGE`, `STALE CONFIG`, `SUPERVISOR UNSET`, `BAD TEMPLATE`, `WHOLE TEMPLATE`, `STALE OVERRIDE`, `STALE BLOCK`, `STALE POLICY`, `BAD ADDENDUM`, `NO POINTER`, `NOT IN WORKTREE`, `BAD MARKERS`, `PROTECTED UNMATCHED`, `SEQUENCE CLASH`, `NO SIGNER`, `SESSION MARKER`, `PLACEHOLDER`, `HOLD MARKER`, `LIVE REQUIREMENT`, `BROAD CITATION`, `HAND EDITED`, `UNREVIEWED MERGE` and `BRANCH OVERLAP`.
+Findings are `NO BACKLOG`, `NO SHELF`, `SHELF IS BACKLOG`, `NO VERIFY`, `UNDECLARED KEY`, `NO REQUIREMENTS`, `UNREADABLE`, `BAD VALUE`, `BAD RUNNER`, `BRIDGE SIGNED OUT`, `BRIDGE UNREACHABLE`, `BRIDGE VERSION`, `BAD LEDGER`, `ORPHAN ROW`, `SHELF CLASH`, `MISSING DEP`, `BAD DEPS`, `BRANCH CYCLE`, `MISSING REPORT`, `BAD REGISTER`, `NO LABEL`, `NO REGISTER`, `DUPLICATE ISSUE`, `ORPHANED FOLLOW-UP`, `NO CLOSES KEY`, `UNLINKED`, `NO DISPOSITION`, `UNMIRRORED`, `MIRROR DRIFT`, `MIRROR STALE`, `MIRROR SHELVED`, `UNLABELED`, `ISSUE COMMENTS`, `OPEN REMAINDER`, `OPEN AFTER MERGE`, `STALE CONFIG`, `SUPERVISOR UNSET`, `BAD TEMPLATE`, `WHOLE TEMPLATE`, `STALE OVERRIDE`, `STALE BLOCK`, `STALE POLICY`, `BAD ADDENDUM`, `NO POINTER`, `NOT IN WORKTREE`, `BAD MARKERS`, `PROTECTED UNMATCHED`, `SEQUENCE CLASH`, `NO SIGNER`, `SESSION MARKER`, `PLACEHOLDER`, `HOLD MARKER`, `LIVE REQUIREMENT`, `BROAD CITATION`, `HAND EDITED`, `UNREVIEWED MERGE`, `BRANCH OVERLAP` and `CARRIED TWICE`.
 [Concepts](concepts.md#validation) says what each means.
 
 Then see where the item sits:
@@ -363,6 +365,7 @@ See [issue dispositions](concepts.md#issue-dispositions).
 
 An issue the run fixed that the key never named is not on that list, and `resolve` refuses it.
 `drover link <id> <n>` puts it there, checking the number against the tracker before `resolve` accepts it; `resolve --link` does both in one step.
+The same command rolls a separately filed report into the item that resolves it, so one pull request answers several issues; under a mirror the linked issue is told which issue carries it and takes the item's state label.
 Leaving the key alone is the other legitimate answer and says a later run owes the work.
 `drover check` asks the question as `UNLINKED` while the branch is still open.
 

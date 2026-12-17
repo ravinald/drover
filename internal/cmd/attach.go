@@ -222,7 +222,7 @@ func eventLineTo(e DriveEvent, tint bool) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s  %s", sgr(e.TS, pal.Muted, tint), sgr(fmt.Sprintf("%-14s", e.Event), pal.event(e.Event), tint))
 	if e.ID != "" {
-		b.WriteString(" " + sgr(e.ID, pal.ID, tint))
+		b.WriteString(" " + sgr(eventRef(e), pal.ID, tint))
 	}
 	add := func(k, v string) {
 		if v != "" {
@@ -244,7 +244,9 @@ func eventLineTo(e DriveEvent, tint bool) string {
 	add("detail", e.Detail)
 	add("action", e.Action)
 	add("policy", e.Policy)
-	add("pr", num(e.PR))
+	if eventRef(e) == e.ID {
+		add("pr", num(e.PR))
+	}
 	add("slot", num(e.Slot))
 	add("position", num(e.Position))
 	add("check", e.Check)

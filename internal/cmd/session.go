@@ -4,6 +4,9 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -414,11 +417,112 @@ func (s *session) item(bare string) (backlog.Item, error) {
 	}
 	state, path := s.resolve(bare)
 	if state != idReadable {
+		if state != idUnparsed {
+			if err := s.carriedMiss(id); err != nil {
+				return backlog.Item{}, err
+			}
+		}
 		return backlog.Item{}, s.unresolved(id, state, path)
 	}
 	it, _ := s.backlog.Find(id)
 	return it, nil
 }
+
+// carrier is the item that carries issue number for another: its closes key
+// names the number and the item is not numbered by it. An unmerged carrier
+// answers before a merged one, because the open one is where the work is.
+func (s *session) carrier(number int) (backlog.Item, bool) {
+	var merged backlog.Item
+	found := false
+	for _, it := range s.backlog.Items {
+		if issueOf(it) == number || (it.ID.Prefix == config.TrackerPrefix && it.ID.Num == number) {
+			continue
+		}
+		if !containsInt(backlog.Ints(it.Get(closesKey)), number) {
+			continue
+		}
+		if !s.done(it.ID.Bare()) {
+			return it, true
+		}
+		if !found {
+			merged, found = it, true
+		}
+	}
+	return merged, found
+}
+
+// carriedBy is the item that now speaks for an id with no live body: for a GH
+// id, the item carrying its issue; for any id, the item a fold moved its
+// requirements onto. The sentence says which, for the refusal and for show.
+func (s *session) carriedBy(id backlog.ID) (string, string, bool) {
+	bare := id.Bare()
+	if id.Prefix == config.TrackerPrefix && id.Seq == 0 && id.Sub == "" {
+		if it, ok := s.carrier(id.Num); ok {
+			parent := it.ID.Bare()
+			return parent, fmt.Sprintf("%s is carried by %s (#%d is in its closes)", bare, parent, id.Num), true
+		}
+	}
+	if s.ledger != nil {
+		if parent, ok := s.ledger.FoldedInto(bare); ok {
+			return parent, fmt.Sprintf("%s was folded into %s, which holds its requirements", bare, parent), true
+		}
+	}
+	return "", "", false
+}
+
+// carriedByBare is carriedBy for an id as typed.
+func (s *session) carriedByBare(bare string) (string, string, bool) {
+	id, err := backlog.ParseID(bare, s.cfg.Prefixes())
+	if err != nil {
+		return "", "", false
+	}
+	return s.carriedBy(id)
+}
+
+// carriedMiss answers a command naming an id another item speaks for, with
+// the command to run on that item instead. It is the same miss as a shelved
+// id, one sentence more useful, and exits the same way. Nothing is run on the
+// parent unasked: the operator named something else, and a run is not a read.
+func (s *session) carriedMiss(id backlog.ID) error {
+	parent, why, ok := s.carriedBy(id)
+	if !ok {
+		return nil
+	}
+	if invokedAs == "" {
+		return fmt.Errorf("%s: name %s instead", why, parent)
+	}
+	return fmt.Errorf("%s: run drover %s %s", why, invokedAs, parent)
+}
+
+// ref is how output meant for the operator names an item. Under synced, once
+// the item has a pull request, the operator is as likely to be looking at the
+// PR as at the issue, so the pair is named: GH493/PR510. Anything a command
+// takes as an argument, and every --json field, stays the bare id.
+func (s *session) ref(id string) string {
+	if s == nil || s.cfg == nil || !s.cfg.Synced() || s.ledger == nil {
+		return id
+	}
+	if n, _ := s.ledger.PR(id); n > 0 {
+		return fmt.Sprintf("%s/PR%d", id, n)
+	}
+	return id
+}
+
+// prRef reads PR510 as a pull request number, under synced and only where no
+// namespace already claims the PR prefix.
+func (s *session) prRef(bare string) (int, bool) {
+	if !s.cfg.Synced() || slices.Contains(s.cfg.Prefixes(), "PR") {
+		return 0, false
+	}
+	m := prRefPattern.FindStringSubmatch(bare)
+	if m == nil {
+		return 0, false
+	}
+	n, err := strconv.Atoi(m[1])
+	return n, err == nil && n > 0
+}
+
+var prRefPattern = regexp.MustCompile(`^(?i:pr)#?([0-9]+)$`)
 
 // body resolves a bare id to the file holding it, parsed or not. shelve is why
 // this is separate from item: retiring a body that will not read is the case
@@ -433,6 +537,9 @@ func (s *session) body(bare string) (backlog.ID, string, error) {
 	if state == idReadable || state == idUnparsed {
 		return id, path, nil
 	}
+	if err := s.carriedMiss(id); err != nil {
+		return backlog.ID{}, "", err
+	}
 	return backlog.ID{}, "", s.unresolved(id, state, path)
 }
 
@@ -442,6 +549,20 @@ func (s *session) body(bare string) (backlog.ID, string, error) {
 func (s *session) current(bare string) string {
 	if s.ledger == nil {
 		return bare
+	}
+	if n, ok := s.prRef(bare); ok {
+		id, found := s.ledger.ItemForPR(n)
+		if !found {
+			return bare
+		}
+		if s.announced == nil {
+			s.announced = map[string]bool{}
+		}
+		if !s.announced[bare] {
+			s.announced[bare] = true
+			fmt.Fprintf(errOut, "note: %s is %s\n", bare, id)
+		}
+		bare = id
 	}
 	now, moved := s.ledger.Current(bare)
 	if !moved {
@@ -459,6 +580,10 @@ func (s *session) current(bare string) string {
 
 // parseID reads an id and holds it to the range the project declares.
 func (s *session) parseID(bare string) (backlog.ID, error) {
+	if n, ok := s.prRef(bare); ok {
+		return backlog.ID{}, fmt.Errorf(
+			"no item recorded pull request #%d, so %s names nothing here; drover status lists the pull request each item opened", n, bare)
+	}
 	id, err := backlog.ParseID(bare, s.cfg.Prefixes())
 	if err != nil {
 		return backlog.ID{}, err

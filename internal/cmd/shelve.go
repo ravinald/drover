@@ -92,7 +92,9 @@ branch an item runs on is unchanged.
 
 Ids are the whole reason this refuses: a live body already holding this id would
 make the revived one take over its identity, which is the SHELF CLASH state
-check reports after the fact.
+check reports after the fact. A body fold shelved, or a GH body whose issue
+another item's closes key carries, is refused too, naming that item: its
+requirements live there now, and reviving it would put them in two files.
 
 Under [backlog] mirror = "github", the issue the body names is brought back in
 line with the file the way accept would: reopened, its requirements rewritten,
@@ -123,6 +125,11 @@ still moves.`,
 		if !ok {
 			return fmt.Errorf("%s is not on the shelf (no body at %s/%s-*.md)",
 				id.Bare(), s.cfg.Paths.Shelf, id.Stem())
+		}
+		if parent, why, ok := s.carriedBy(id); ok {
+			return Refusal{fmt.Errorf(
+				"%s: reviving it would put the same requirements in two files.\nWork on %s, or drop the number from its closes key and amend the requirements back out first",
+				why, parent)}
 		}
 		if live, ok := s.bodyPath(id); ok {
 			return Refusal{fmt.Errorf(

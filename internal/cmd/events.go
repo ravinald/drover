@@ -658,3 +658,13 @@ func (es *eventSink) exit(err error) {
 	}
 	es.emit(ev)
 }
+
+// eventRef names an event's item as text meant for the operator does: a GH
+// item with a pull request on the event as GH493/PR510, since the operator is
+// as likely to be looking at the PR. The --json stream keeps id and pr apart.
+func eventRef(e DriveEvent) string {
+	if e.PR > 0 && strings.HasPrefix(e.ID, config.TrackerPrefix) {
+		return fmt.Sprintf("%s/PR%d", e.ID, e.PR)
+	}
+	return e.ID
+}

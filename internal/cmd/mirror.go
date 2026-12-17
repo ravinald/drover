@@ -425,6 +425,7 @@ func (s *session) mirrorSync(it backlog.Item, publishing bool) {
 		s.writeState(m, id, state)
 		s.writeOpen(m, id, state == stateDone)
 		s.writeLinks(m, it, publishing)
+		s.syncCarried(it, state)
 	}
 	for _, dep := range s.mirroredDependents(id) {
 		m, ok := s.mirrored(dep)
@@ -435,6 +436,88 @@ func (s *session) mirrorSync(it backlog.Item, publishing bool) {
 			s.writeState(m, dep.ID.Bare(), state)
 		}
 		s.writeLinks(m, dep, false)
+	}
+}
+
+// carriedIssues are the issues in the item's closes key other than its own:
+// the ones it carries for reports that came in separately.
+func carriedIssues(it backlog.Item) []int {
+	own := issueOf(it)
+	var out []int
+	for _, n := range backlog.Ints(it.Get(closesKey)) {
+		if n != own {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// carriedIssue reads one carried issue for a label write: under synced every
+// issue is drover's to label, and under the mirror only one it opened.
+func (s *session) carriedIssue(number int, id string) (mirrorIssue, bool) {
+	is, err := gh.View(s.labels(), number)
+	if err != nil {
+		mirrorWarn("issue %s, carried by %s, could not be read, so its label was not written: %v", s.issueRefTo(os.Stderr, number), id, err)
+		return mirrorIssue{}, false
+	}
+	m := asMirror(is)
+	return m, m.Member || s.cfg.Synced()
+}
+
+// mirrorCarried is what an issue gets when it joins an item's closes key: one
+// comment naming the issue that now carries it, and that item's state label,
+// so whoever filed it sees the work moving rather than nothing. It is not
+// closed here: finish closes it on the disposition a reviewer records.
+func (s *session) mirrorCarried(it backlog.Item, numbers []int) {
+	if !s.mirroring() {
+		return
+	}
+	id, own := it.ID.Bare(), issueOf(it)
+	state, _ := s.workState(it, s.cfg.LogDir())
+	for _, n := range numbers {
+		if n == own {
+			continue
+		}
+		m, ok := s.carriedIssue(n, id)
+		if !ok {
+			continue
+		}
+		// An item id resolves only against the operator's backlog, so the
+		// comment names the carrying issue or says nothing.
+		if own != 0 {
+			body := fmt.Sprintf("Carried by #%d, which resolves it with #%d's change.", own, own)
+			if err := gh.Comment(s.labels(), n, body); err != nil {
+				mirrorWarn("%v", err)
+			} else {
+				fmt.Fprintf(errOut, "  ✓ %s: carried by %s\n", s.issueRefTo(os.Stderr, n), s.issueRefTo(os.Stderr, own))
+			}
+		}
+		s.writeState(m, id, state)
+	}
+}
+
+// syncCarried keeps each carried issue's state label on the carrying item's.
+// A merged item's label goes only on the issues its review recorded fixed,
+// since finish leaves the others open and merged would misreport them.
+//
+// Synced alone: the mirror labels issues it opened, and a reconcile there must
+// not reach the reports a closes key names, which only finish answers.
+func (s *session) syncCarried(it backlog.Item, state string) {
+	if !s.cfg.Synced() {
+		return
+	}
+	id := it.ID.Bare()
+	closing := map[int]bool{}
+	for _, r := range s.ledger.Resolutions(id) {
+		closing[r.Issue] = r.Closes()
+	}
+	for _, n := range carriedIssues(it) {
+		if state == stateDone && !closing[n] {
+			continue
+		}
+		if m, ok := s.carriedIssue(n, id); ok && !m.labelFits(state) {
+			s.writeState(m, id, state)
+		}
 	}
 }
 

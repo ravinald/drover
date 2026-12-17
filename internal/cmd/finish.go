@@ -256,7 +256,11 @@ zero, and nothing finish learns about it can stop it recording the merge.`,
 				return err
 			}
 			if wrote {
-				fmt.Printf("  ✓ ledger: merged, implementer %s\n", agent)
+				named := ""
+				if r := s.ref(id); r != id {
+					named = " " + r
+				}
+				fmt.Printf("  ✓ ledger: merged%s, implementer %s\n", named, agent)
 				s.warnKnown(os.Stdout, id)
 			}
 		}

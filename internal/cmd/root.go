@@ -71,12 +71,17 @@ projects, skills, t3 discover and report. Each of those carries a sample object 
 	// Inherited by every subcommand, so a command marked `operator` in the
 	// classification table is gated by that entry alone. See actor.go.
 	PersistentPreRunE: func(c *cobra.Command, _ []string) error {
+		invokedAs = topLevel(c)
 		if err := gate(invocation(c)); err != nil {
 			return err
 		}
 		return checkStale(c)
 	},
 }
+
+// invokedAs is the top-level command this process runs, so a refusal can name
+// the command to run on the item that answers in place of the one named.
+var invokedAs string
 
 func init() {
 	root.PersistentFlags().BoolVarP(&ignoreStale, "ignore-stale", "I", false,

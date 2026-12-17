@@ -685,6 +685,7 @@ One `gh pr list` call serves the whole array.
 `issue` is the tracker issue the item's frontmatter `issue` key names, usually the one [`[backlog] mirror`](configuration.md#backlog) published it as.
 It is absent when the key is unset, unparsable or not a positive number, so a consumer building a link from it never sees `#0`.
 Unlike `pr` it asks no forge: the number is whatever the body records, open or closed.
+`carries` lists every other issue the item's `closes` key names, each resolved by its change (`"carries": [494, 495]`); it is absent when there are none, and a carried issue has no row of its own.
 [`issue`](#template-functions) turns it into an address.
 
 ```json
@@ -2118,7 +2119,7 @@ One object, not an array, because the counts are part of the answer.
 }
 ```
 
-`kind` is the stable token to key on: `NO BACKLOG`, `NO SHELF`, `SHELF IS BACKLOG`, `NO VERIFY`, `UNDECLARED KEY`, `NO REQUIREMENTS`, `UNREADABLE`, `BAD VALUE`, `BAD RUNNER`, `BRIDGE SIGNED OUT`, `BRIDGE UNREACHABLE`, `BRIDGE VERSION`, `BAD LEDGER`, `ORPHAN ROW`, `SHELF CLASH`, `MISSING DEP`, `BAD DEPS`, `BRANCH CYCLE`, `MISSING REPORT`, `BAD REGISTER`, `NO LABEL`, `NO REGISTER`, `DUPLICATE ISSUE`, `ORPHANED FOLLOW-UP`, `NO CLOSES KEY`, `UNLINKED`, `NO DISPOSITION`, `UNMIRRORED`, `MIRROR DRIFT`, `MIRROR STALE`, `MIRROR SHELVED`, `UNLABELED`, `ISSUE COMMENTS`, `OPEN REMAINDER`, `OPEN AFTER MERGE`, `STALE CONFIG`, `SUPERVISOR UNSET`, `BAD TEMPLATE`, `WHOLE TEMPLATE`, `STALE OVERRIDE`, `STALE BLOCK`, `STALE POLICY`, `BAD ADDENDUM`, `NO POINTER`, `NOT IN WORKTREE`, `BAD MARKERS`, `PROTECTED UNMATCHED`, `SEQUENCE CLASH`, `NO SIGNER`, `SESSION MARKER`, `PLACEHOLDER`, `HOLD MARKER`, `LIVE REQUIREMENT`, `BROAD CITATION`, `HAND EDITED`, `UNREVIEWED MERGE` and `BRANCH OVERLAP`.
+`kind` is the stable token to key on: `NO BACKLOG`, `NO SHELF`, `SHELF IS BACKLOG`, `NO VERIFY`, `UNDECLARED KEY`, `NO REQUIREMENTS`, `UNREADABLE`, `BAD VALUE`, `BAD RUNNER`, `BRIDGE SIGNED OUT`, `BRIDGE UNREACHABLE`, `BRIDGE VERSION`, `BAD LEDGER`, `ORPHAN ROW`, `SHELF CLASH`, `MISSING DEP`, `BAD DEPS`, `BRANCH CYCLE`, `MISSING REPORT`, `BAD REGISTER`, `NO LABEL`, `NO REGISTER`, `DUPLICATE ISSUE`, `ORPHANED FOLLOW-UP`, `NO CLOSES KEY`, `UNLINKED`, `NO DISPOSITION`, `UNMIRRORED`, `MIRROR DRIFT`, `MIRROR STALE`, `MIRROR SHELVED`, `UNLABELED`, `ISSUE COMMENTS`, `OPEN REMAINDER`, `OPEN AFTER MERGE`, `STALE CONFIG`, `SUPERVISOR UNSET`, `BAD TEMPLATE`, `WHOLE TEMPLATE`, `STALE OVERRIDE`, `STALE BLOCK`, `STALE POLICY`, `BAD ADDENDUM`, `NO POINTER`, `NOT IN WORKTREE`, `BAD MARKERS`, `PROTECTED UNMATCHED`, `SEQUENCE CLASH`, `NO SIGNER`, `SESSION MARKER`, `PLACEHOLDER`, `HOLD MARKER`, `LIVE REQUIREMENT`, `BROAD CITATION`, `HAND EDITED`, `UNREVIEWED MERGE`, `BRANCH OVERLAP` and `CARRIED TWICE`.
 `message` is prose and will change wording.
 `path`, `line` and `id` are present where the finding has one.
 
@@ -2161,6 +2162,8 @@ A dep's `state` is what drover found behind the id, and it is the field to read 
 Those are the same four unreadable states `check` reports as `MISSING DEP` and the prompt prints under deps it could not read.
 
 `continues` names the merged item a `new --continues` item carries the issue on from, and `continued_by` lists every item that carries this one's issue on; each is absent when empty.
+`carries` lists the issues the item's `closes` key names besides its own.
+`carried_for` is the id `show` was given when another item now speaks for it: a folded id, or a `GH` id whose issue another item carries; the rest of the object is that item's.
 `known_defects` lists every defect an audit left on the branch with `audit --known`, oldest first, each as `{"date":"2026-12-17","text":"cache.go:88 drops the entry on a zero TTL"}`; it is absent when no audit recorded one.
 
 `splits` lists every split the item took part in, found by the line `split` writes into the new item's body: `from` is the item split, `into` the item it wrote, and `direction` is `--after` when `from` waits on `into` or `--before` when `into` waits on `from`.
