@@ -17,6 +17,7 @@ Each command, as typed after `drover`.
 | `audit`                 | Appends an audit row: the audit level, who wrote the code (`--code-by`) and who looked (`--reviewer`).                    |
 | `check`                 | Validates the config, the backlog, the ledger and the paths between them; exits 2 on findings.                            |
 | `close-changes`         | Replaces the sent-back section of an item with a closed note, writing no request-changes row.                             |
+| `comments`              | Prints the comments posted on an item's issues since the operator last read them; `--seen` records them read.             |
 | `completion`            | Prints a shell completion script; hidden from the listing.                                                                |
 | `completion bash`       | The completion script for bash.                                                                                           |
 | `completion fish`       | The completion script for fish.                                                                                           |
@@ -83,6 +84,7 @@ Each command's `--help` lists the rest.
 | `--reviewer <name>`             | On `audit`: the person or runner who looked, stored as `reviewer`.                                            |
 | `--review-runner <runner>`      | On `drive`: the runner for review sessions, overriding `[run] review_runner`.                                 |
 | `--runner <runner>`             | On `run`, `review` and `drive`: the runner to launch.                                                         |
+| `--continues <id>`              | On `new`: writes an item carrying a merged item's issue on, for the work its merge left.                      |
 | `--link`                        | On `resolve`: adds the issue to `closes` before recording the disposition.                                    |
 | `--over-limit`                  | On `request-changes`: sends work back although the item is at `[review] max_review_rounds`.                   |
 | `--update-branches`             | On `drive`: merges the trunk into every open drive pull request, runs its verify command, pushes, then exits. |
@@ -336,6 +338,9 @@ The `kind` each `drover check` finding carries, in its table and in `check --jso
 | `MIRROR STALE`        | A mirrored issue's label, open state or blocked links lag the backlog.                                |
 | `MIRROR SHELVED`      | A shelved body's issue is still open or lacks `drover:deferred`.                                      |
 | `UNLABELED`           | Under synced, a `GH` item's issue lacks the `drover` label or its kind's label.                       |
+| `ISSUE COMMENTS`      | Someone else commented on an open issue an item names since `drover comments --seen` last ran for it. |
+| `OPEN REMAINDER`      | An open issue's items all merged, the last recording it `partial`, and no item carries the rest.      |
+| `OPEN AFTER MERGE`    | An open issue's items all merged and the last closed it: it was reopened, or the close never landed.  |
 | `NO DISPOSITION`      | A merged item's `closes` issue has no disposition.                                                    |
 | `UNREVIEWED MERGE`    | A merged item's completion row lists commits no review read.                                          |
 | `STALE CONFIG`        | `.drover.toml` lacks a key `drover init` would write today.                                           |

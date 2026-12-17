@@ -355,7 +355,12 @@ type Row struct {
 	// A release that predates the shape decodes it as a row carrying an id and
 	// a date and nothing else, which no fold counts.
 	RenamedTo string `json:"renamed_to,omitempty"`
-	Date      string `json:"date"`
+	// IssueSeen is the comments shape: the operator read an issue's comments
+	// up to a time, so check stops reporting them. It nests rather than
+	// setting Issue, which is what makes a row the disposition shape, and a
+	// release that predates it reads an id and a date that no fold counts.
+	IssueSeen *IssueSeen `json:"issue_seen,omitempty"`
+	Date      string     `json:"date"`
 	// TS is the instant the row was written, RFC 3339 with the writer's offset.
 	// Date stays beside it rather than being derived from it, because every
 	// reader written before TS existed keys on date, and a row appended by hand
@@ -382,6 +387,43 @@ type Origin struct {
 	FoundIn   string `json:"found_in"`
 	Issue     int    `json:"issue"`
 	SplitFrom string `json:"split_from"`
+	// Continues is new's --continues: the merged item whose issue this one
+	// carries on, after a reopen or a partial disposition left work there.
+	Continues string `json:"continues"`
+}
+
+// IssueSeen is one `drover comments --seen`: Through is the creation time of
+// the newest comment on the issue when the operator read it, RFC 3339 as the
+// tracker reported it, so a comment posted while they read is still new.
+type IssueSeen struct {
+	Issue   int    `json:"issue"`
+	Through string `json:"through"`
+}
+
+// SeenThrough is the latest time any row records the operator reading issue
+// n's comments through, zero when none does.
+func (l *Ledger) SeenThrough(n int) time.Time {
+	var latest time.Time
+	for _, r := range l.Rows {
+		if r.IssueSeen == nil || r.IssueSeen.Issue != n {
+			continue
+		}
+		if at, err := time.Parse(time.RFC3339, r.IssueSeen.Through); err == nil && at.After(latest) {
+			latest = at
+		}
+	}
+	return latest
+}
+
+// Successors is every item whose origin row continues id, in ledger order.
+func (l *Ledger) Successors(id string) []string {
+	var out []string
+	for _, r := range l.Rows {
+		if r.Origin != nil && r.Origin.Continues == id && r.ID != id {
+			out = append(out, r.ID)
+		}
+	}
+	return out
 }
 
 // Author is who wrote a body: the drover command, the actor it ran as, and

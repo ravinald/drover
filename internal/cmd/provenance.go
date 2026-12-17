@@ -28,6 +28,7 @@ type ItemOrigin struct {
 	FoundIn    string `json:"found_in,omitempty"`
 	Issue      int    `json:"issue,omitempty"`
 	SplitFrom  string `json:"split_from,omitempty"`
+	Continues  string `json:"continues,omitempty"`
 	// Drive, Stage and Of are the stage row the origin's session resolves to:
 	// which drive launched it, at which stage, for which item.
 	Drive string `json:"drive,omitempty"`
@@ -89,7 +90,7 @@ func (s *session) provenance(id, path string, first *ledger.Row) (*ItemOrigin, *
 	if p.Recorded() {
 		o := p.Origin.Origin
 		origin = &ItemOrigin{Cmd: o.Cmd, Actor: o.Actor, Agent: o.Agent, Session: o.Session,
-			FoundIn: o.FoundIn, Issue: o.Issue, SplitFrom: o.SplitFrom}
+			FoundIn: o.FoundIn, Issue: o.Issue, SplitFrom: o.SplitFrom, Continues: o.Continues}
 		if l := p.Launch; l != nil {
 			origin.Drive, origin.Stage, origin.Of = l.Drive, l.Stage, l.ID
 		}
@@ -139,6 +140,8 @@ func (o ItemOrigin) phrase() string {
 			text += " #" + strconv.Itoa(o.Issue)
 		case o.Cmd == "split" && o.SplitFrom != "":
 			text += " of " + o.SplitFrom
+		case o.Continues != "":
+			text += ", continues " + o.Continues
 		}
 	}
 	if o.FoundIn != "" && o.FoundIn != o.Of {

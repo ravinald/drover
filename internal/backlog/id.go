@@ -22,16 +22,31 @@ type ID struct {
 	// Sub is an optional trailing lowercase letter splitting one item into
 	// several: 2b, 25e.
 	Sub string
+	// Seq numbers the items that continue one issue after its first item
+	// merged: GH450 is Seq 0 and GH450.1 the first successor. Only
+	// TrackerPrefix ids carry one, because there the number is the issue's and
+	// a second item for the same issue has no other number to take.
+	Seq int
+}
+
+// TrackerPrefix is the id prefix of an item numbered by its issue.
+const TrackerPrefix = "GH"
+
+func (id ID) seq() string {
+	if id.Seq == 0 {
+		return ""
+	}
+	return "." + strconv.Itoa(id.Seq)
 }
 
 // Bare renders the form a human types: no padding. "2b", "B1", "25e".
 func (id ID) Bare() string {
-	return id.Prefix + strconv.Itoa(id.Num) + id.Sub
+	return id.Prefix + strconv.Itoa(id.Num) + id.seq() + id.Sub
 }
 
 // Stem renders the zero-padded filename component. "02b", "B01", "25e".
 func (id ID) Stem() string {
-	return fmt.Sprintf("%s%02d%s", id.Prefix, id.Num, id.Sub)
+	return fmt.Sprintf("%s%02d%s%s", id.Prefix, id.Num, id.seq(), id.Sub)
 }
 
 // Planned reports whether this is a planned-backlog item rather than one that
@@ -51,6 +66,9 @@ func (id ID) Less(other ID) bool {
 	}
 	if id.Num != other.Num {
 		return id.Num < other.Num
+	}
+	if id.Seq != other.Seq {
+		return id.Seq < other.Seq
 	}
 	return id.Sub < other.Sub
 }
@@ -79,6 +97,10 @@ func ParseID(s string, prefixes []string) (ID, error) {
 	// name and a label, and none of those want a Unicode lowercase letter.
 	if n := len(rest); n > 0 && rest[n-1] >= 'a' && rest[n-1] <= 'z' {
 		id.Sub, rest = rest[n-1:], rest[:n-1]
+	}
+	var err error
+	if rest, err = id.cutSeq(s, rest); err != nil {
+		return ID{}, err
 	}
 
 	if rest == "" {
@@ -121,6 +143,10 @@ func ParseStem(s string, prefixes []string) (ID, error) {
 	if n := len(rest); n > 0 && rest[n-1] >= 'a' && rest[n-1] <= 'z' {
 		id.Sub, rest = rest[n-1:], rest[:n-1]
 	}
+	rest, err := id.cutSeq(s, rest)
+	if err != nil {
+		return ID{}, err
+	}
 	num, err := strconv.Atoi(rest)
 	if err != nil {
 		return ID{}, fmt.Errorf("filename stem %q: %q is not a number", s, rest)
@@ -130,6 +156,36 @@ func ParseStem(s string, prefixes []string) (ID, error) {
 	}
 	id.Num = num
 	return id, nil
+}
+
+// cutSeq takes a trailing ".N" off rest into id.Seq. The bare id is Seq 0, so
+// ".0" is refused rather than read as a second spelling of it, and a leading
+// zero is refused for ParseID's reason. Any prefix but TrackerPrefix refuses
+// the form: a namespace id is allocated, so its successor takes the next
+// number instead.
+func (id *ID) cutSeq(s, rest string) (string, error) {
+	head, tail, ok := strings.Cut(rest, ".")
+	if !ok {
+		return rest, nil
+	}
+	if id.Prefix != TrackerPrefix {
+		return "", fmt.Errorf("id %q: only %s ids take a .N successor number", s, TrackerPrefix)
+	}
+	if tail == "" || strings.Trim(tail, "0123456789") != "" {
+		return "", fmt.Errorf("id %q: %q after the dot is not a number", s, tail)
+	}
+	if tail[0] == '0' {
+		if strings.TrimLeft(tail, "0") == "" {
+			return "", fmt.Errorf("id %q: .0 is the bare id (%s%s)", s, id.Prefix, head)
+		}
+		return "", fmt.Errorf("id %q: the successor number is zero-padded (%s%s.%s)", s, id.Prefix, head, strings.TrimLeft(tail, "0"))
+	}
+	n, err := strconv.Atoi(tail)
+	if err != nil {
+		return "", fmt.Errorf("id %q: %q after the dot is not a number", s, tail)
+	}
+	id.Seq = n
+	return head, nil
 }
 
 func longestFirst(prefixes []string) []string {

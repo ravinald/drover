@@ -679,7 +679,7 @@ func Modes() []string { return []string{ModeLocal, ModeHybrid, ModeSynced} }
 // TrackerPrefix is the id prefix of an item numbered by its issue. It names no
 // kind, so such an item carries its kind in the kind key. It is valid in every
 // mode, so a project that leaves synced keeps reading the items it made there.
-const TrackerPrefix = "GH"
+const TrackerPrefix = backlog.TrackerPrefix
 
 // TrackerMode resolves [github] mode. Unset derives from the register: a
 // project with no tracker is local, every other one hybrid, which is what

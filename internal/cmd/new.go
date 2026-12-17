@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/ravinald/drover/internal/backlog"
 	"github.com/ravinald/drover/internal/config"
 	"github.com/ravinald/drover/internal/ledger"
 	"github.com/ravinald/drover/internal/sev"
@@ -18,10 +19,11 @@ var (
 	newFoundIn   string
 	newFile      string
 	newIssueBody string
+	newContinues string
 )
 
 var newCmd = &cobra.Command{
-	Use:   "new <kind> <title> [-f <file>] [--issue-body <file>]",
+	Use:   "new <kind> <title> [-f <file>] [--issue-body <file> | --continues <id>]",
 	Short: "Write a scaffolded item, opening its issue first when the project tracks one.",
 	Long: `Allocates the next free id in the namespace matching <kind> and writes a
 scaffold there: the frontmatter this project declares, the stop marker, and an
@@ -58,7 +60,17 @@ issue's number: issue #340 is GH340. Under hybrid it is optional and the item
 keeps a namespace id. A project with no tracker refuses it. When the tracker
 refuses, nothing is written on either side; when the issue opens and the body
 then cannot be written, the refusal names the issue and the intake that
-recovers it.`,
+recovers it.
+
+--continues names a merged item whose issue still has work in it: the issue
+was reopened, or the item recorded it partial. A merged item's requirements are
+what its audit measured, so the work left is a new item rather than an amend,
+and the old one keeps its history. The new item names the same issue, its body
+names the item it continues, and its origin row records the link, which show
+prints on both. Under synced it is numbered by the issue as well, with a
+successor number: the first item on #450 is GH450 and the next GH450.1. No
+issue is opened, so --issue-body is refused beside it, and so is --found-in,
+which names where a different defect was found.`,
 	Example: `  drover new bug "the resolver drops a trailing dot"
   drover new feature "publish a release binary" --sev H
   drover new bug "re-vet skips proxy-cached objects" --found-in F41 -f -   # a gap in merged F41, described on stdin
@@ -68,6 +80,7 @@ recovers it.`,
     drover accept B14
 
   drover new bug "token sign-in refused behind a proxy" --issue-body issue.md   # issue first, then GH<n>
+  drover new feature "hosts with no fetch in the window" --continues GH450        # GH450.1, on #450
 
   --sev seeds the frontmatter rank. Omitted, a bug scaffolds M and everything
   else scaffolds unranked, which is what intake does with an issue the tracker
@@ -116,6 +129,10 @@ recovers it.`,
 			rank = sev.Of(rank).Letter()
 		}
 		var foundTitle string
+		prior, err := s.continued()
+		if err != nil {
+			return err
+		}
 		if newFoundIn != "" {
 			found, err := s.item(newFoundIn)
 			if err != nil {
@@ -136,6 +153,14 @@ recovers it.`,
 		}
 		seed := map[string]string{s.cfg.Severity.Key: rank}
 		mintNum := 0
+		if prior != nil {
+			if n := issueOf(*prior); n != 0 {
+				seed["issue"] = strconv.Itoa(n)
+				if s.cfg.Synced() {
+					prefix, mintNum = config.TrackerPrefix, n
+				}
+			}
+		}
 		if issueText != "" {
 			n, err := s.openItemIssue(issueDraft{Kind: kind, Title: title, Body: issueText, Rank: rank})
 			if err != nil {
@@ -156,12 +181,16 @@ recovers it.`,
 			body = withProvenance(body, newFoundIn, foundTitle)
 			origin.FoundIn = newFoundIn
 		}
+		if prior != nil {
+			body = aboveRole(body, fmt.Sprintf(continuesFormat, prior.ID.Bare(), prior.Title())+"\n\n")
+			origin.Continues = prior.ID.Bare()
+		}
 		if description != "" {
 			body = aboveRole(body, description+"\n\n")
 		}
 		id, path, err := s.mint(prefix, mintNum, slug, body, origin, nil)
 		if err != nil {
-			if n := seed["issue"]; n != "" {
+			if n := seed["issue"]; n != "" && issueText != "" {
 				return fmt.Errorf("issue #%s is open and its item was not written: %w.\n"+
 					"drover intake %s writes the item from it", n, err, n)
 			}
@@ -172,6 +201,9 @@ recovers it.`,
 		if newFoundIn != "" {
 			fmt.Printf("  found while working %s, which the body now names\n\n", newFoundIn)
 		}
+		if prior != nil {
+			fmt.Printf("  continues %s, which the body now names; %s keeps its history\n\n", prior.ID.Bare(), prior.ID.Bare())
+		}
 		for _, dir := range s.topDirs(body) {
 			fmt.Printf("  note: %s\n\n", dirNote(id.Bare(), dir))
 		}
@@ -181,6 +213,38 @@ recovers it.`,
 		fmt.Printf("  drover run %s --dry-run\n", id.Bare())
 		return nil
 	},
+}
+
+// continuesFormat is the line --continues writes above the role, so the run
+// that picks the item up reads which merged work it builds on.
+const continuesFormat = "Continues %s, %s, whose issue still has work in it."
+
+// continued reads --continues: the merged item named, or nil without the flag.
+// An unmerged item's remaining work belongs on its own branch. Under synced
+// the successor's number is the issue's, so an item naming no issue has
+// nothing to number it by.
+func (s *session) continued() (*backlog.Item, error) {
+	if newContinues == "" {
+		return nil, nil
+	}
+	if newFoundIn != "" {
+		return nil, Refusal{fmt.Errorf("--continues and --found-in name different things: the first an item whose issue has work left, the second where a separate defect was found. Pass one")}
+	}
+	if newIssueBody != "" {
+		return nil, Refusal{fmt.Errorf("--continues carries %s's issue on, so no issue is opened: drop --issue-body", newContinues)}
+	}
+	prior, err := s.item(newContinues)
+	if err != nil {
+		return nil, err
+	}
+	id := prior.ID.Bare()
+	if !s.done(id) {
+		return nil, Refusal{fmt.Errorf("%s has not merged, so the work left on its issue is still its own: drover request-changes %s -f {file} sends it back to the branch", id, id)}
+	}
+	if s.cfg.Synced() && issueOf(prior) == 0 {
+		return nil, Refusal{fmt.Errorf("%s names no issue, and under synced an item is numbered by one: drover new {kind} {title} --issue-body {file} opens it", id)}
+	}
+	return &prior, nil
 }
 
 // refuseUnmerged refuses to file a finding against an item that has not merged.
@@ -302,7 +366,7 @@ func (s *session) newDescription() (string, error) {
 // reading one stdin.
 func (s *session) newIssueText() (string, error) {
 	if newIssueBody == "" {
-		if s.cfg.Synced() {
+		if s.cfg.Synced() && newContinues == "" {
 			return "", Refusal{fmt.Errorf("[github] mode = \"synced\" numbers every new item by its issue, so the issue comes first: " +
 				"write its public text to a file and pass --issue-body <file>")}
 		}
@@ -346,6 +410,8 @@ func init() {
 		"a description written into the scaffold above the placeholder, - for stdin")
 	newCmd.Flags().StringVar(&newIssueBody, "issue-body", "",
 		"open the tracker issue first from this file's public text (- for stdin); required under [github] mode = \"synced\"")
+	newCmd.Flags().StringVar(&newContinues, "continues", "",
+		"a merged item whose issue still has work in it; the new item carries that issue on (an unmerged one is refused)")
 	newCmd.Flags().StringVar(&newSev, "sev", "",
 		"severity rank: C, H, M or L (default: M for a bug, unranked otherwise)")
 	localFlag(newCmd)

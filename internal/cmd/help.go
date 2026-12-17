@@ -235,6 +235,8 @@ var classified = map[string]classification{
 		effect: "Reads the follow-up list: the tracker through gh, or {register}." + linkRead},
 	"usage": {group: groupAudit, class: localWrite, who: either,
 		effect: "With no flag prints its help and writes nothing. --backfill reads every run log in the log directory and appends one usage row to {ledger} per log whose result carries usage and whose session no usage row names. --sync does what --backfill does first, then reads Claude Code's transcripts for the project root and for every worktree drive made for it, appends one interactive usage row to {ledger} per session per finished local day that no run log names, and rewrites " + usageSyncName + " beside {ledger}, the offset it read each transcript to and the days it holds until they end. --dry-run reads the same and writes neither."},
+	"comments": {group: groupAudit, class: localWrite, who: either,
+		effect: "Reads the issues the item's issue and closes keys name through gh and prints the comments posted since the last --seen. --seen appends one row per issue to {ledger} recording it read through its newest comment, and is refused in a session drover launched. Writes nothing to a tracker."},
 	"follow-up": {group: groupAudit, class: localWrite, who: either,
 		effect: "Appends one row to {register}. Refuses under any [register] backend but file, where the tracker or nothing at all owns the write."},
 
