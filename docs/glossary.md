@@ -337,7 +337,7 @@ The `kind` each `drover check` finding carries, in its table and in `check --jso
 | `MIRROR DRIFT`        | A mirrored issue's requirements differ from the item's numbered list.                                 |
 | `MIRROR STALE`        | A mirrored issue's label, open state or blocked links lag the backlog.                                |
 | `MIRROR SHELVED`      | A shelved body's issue is still open or lacks `drover:deferred`.                                      |
-| `UNLABELED`           | Under synced, a `GH` item's issue lacks the `drover` label or its kind's label.                       |
+| `UNLABELED`           | Under synced, a `GH` item's issue lacks a state label or its kind's label.                            |
 | `ISSUE COMMENTS`      | Someone else commented on an open issue an item names since `drover comments --seen` last ran for it. |
 | `OPEN REMAINDER`      | An open issue's items all merged, the last recording it `partial`, and no item carries the rest.      |
 | `OPEN AFTER MERGE`    | An open issue's items all merged and the last closed it: it was reopened, or the close never landed.  |

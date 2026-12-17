@@ -13,12 +13,12 @@ import (
 	"github.com/ravinald/drover/internal/gh"
 )
 
-// The mirror's label vocabulary. Membership is its own label rather than the
-// state prefix, because `gh issue list --label` matches a whole name and a read
-// keyed on seven state labels is seven reads. It is also what separates an issue
-// drover opened from the one an intaken item was taken in from: that issue is
-// the reporter's, so drover labels, closes and rewrites only the ones carrying
-// this.
+// The mirror's label vocabulary. Under [backlog] mirror = "github" membership
+// is its own label, and it separates an issue drover opened from the one an
+// intaken item was taken in from: that issue is the reporter's, so the mirror
+// labels, closes and rewrites only the ones carrying this. Synced writes no
+// membership label: a GH item is numbered by its issue, so the id already says
+// which issues are drover's, and a label repeating it could only disagree.
 const (
 	mirrorMember = "drover"
 	mirrorPrefix = "drover:"
@@ -485,7 +485,27 @@ func (s *session) mirrored(it backlog.Item) (mirrorIssue, bool) {
 		return mirrorIssue{}, false
 	}
 	m := asMirror(is)
-	return m, m.Member
+	return m, m.Member || s.numberedBy(it)
+}
+
+// numberedBy reports whether the item is numbered by its issue, which under
+// synced is what makes the issue drover's to label.
+func (s *session) numberedBy(it backlog.Item) bool {
+	return s.cfg.Synced() && it.ID.Prefix == config.TrackerPrefix
+}
+
+// mirrorRead is what check lists the tracker by: the membership label, or under
+// synced every state label, since synced writes no membership label.
+func (s *session) mirrorRead() []string {
+	if !s.cfg.Synced() {
+		return []string{mirrorMember}
+	}
+	names := make([]string, 0, len(mirrorLabels))
+	for _, l := range mirrorLabels {
+		names = append(names, l)
+	}
+	slices.Sort(names)
+	return names
 }
 
 // writeState leaves exactly one state label on the issue: state's.

@@ -135,7 +135,7 @@ It is not the follow-up list.
 A row there is work somebody is going to do; a row in `drover follow-ups` is work nobody has priced, and an issue carrying neither appears in neither.
 
 That writes the body and quotes the issue as raw material.
-Under synced the item is `GH<n>` for issue `n`, and intake adds the `drover` membership and state labels to the issue, plus its kind and severity labels where it lacks them, without writing the reporter's text.
+Under synced the item is `GH<n>` for issue `n`, and intake adds the state label to the issue, plus its kind and severity labels where it lacks them, without writing the reporter's text.
 The scaffold's severity is the tracker's own rank, read from the `severity_prefix` label; an issue carrying no rank drover recognizes scaffolds `M` if it is a bug and leaves the key empty otherwise, which is a fallback rather than an assessment.
 
 It does **not** write the requirements.

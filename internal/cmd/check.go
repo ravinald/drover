@@ -225,8 +225,8 @@ wording, so never match on it.
                       accept, unaccept, split, run, finish, mark-merged,
                       unmark-merged or unshelve could not make, or a deps: line
                       edited by hand
-  UNLABELED           [github] mode = "synced" and a GH item's issue lacks the
-                      drover label or the label for the item's kind
+  UNLABELED           [github] mode = "synced" and a GH item's issue carries no
+                      drover:* state label or lacks the label for the item's kind
   ISSUE COMMENTS      someone other than the account gh runs as commented on an
                       open issue an item names since drover comments <id> --seen
                       last recorded it read. drover never reads an issue back into
@@ -1192,7 +1192,7 @@ func (s *session) addMirror(rep *CheckReport, add func(Finding)) {
 	if len(mirrored) == 0 && len(shelved) == 0 {
 		return
 	}
-	index := gh.LoadMirror(s.labels(), mirrorMember)
+	index := gh.LoadMirror(s.labels(), s.mirrorRead()...)
 	if !index.OK {
 		rep.MirrorNote = fmt.Sprintf("the mirrored issues were not read, so none was compared with its file: %v", index.Reason())
 		return
@@ -1268,10 +1268,10 @@ func (s *session) addMirror(rep *CheckReport, add func(Finding)) {
 }
 
 // addUnlabeled reports each item numbered by its issue whose issue does not say
-// so: no drover membership label, which leaves drover keeping none of its
-// labels in step, or no label for the item's kind, which is the one place a
-// reader of the tracker learns what kind of work it is. Under synced only, and
-// a membership miss is not reported past the page limit, where absence from
+// so: no drover state label, which leaves the issue out of check's read and
+// uncompared, or no label for the item's kind, which is the one place a reader
+// of the tracker learns what kind of work it is. Under synced only, and a
+// missing state label is not reported past the page limit, where absence from
 // the read proves nothing.
 func (s *session) addUnlabeled(items []backlog.Item, byNumber map[int]mirrorIssue, truncated bool, add func(Finding)) {
 	if !s.cfg.Synced() {
@@ -1289,7 +1289,7 @@ func (s *session) addUnlabeled(items []backlog.Item, byNumber map[int]mirrorIssu
 				continue
 			}
 			add(Finding{Kind: "UNLABELED",
-				Message: fmt.Sprintf("issue #%d for %s does not carry the %q label, so drover keeps none of its labels in step", number, id, mirrorMember),
+				Message: fmt.Sprintf("issue #%d for %s carries no %s state label, so check cannot compare it with the item", number, id, mirrorPrefix+"*"),
 				Detail:  remedy, Path: rel(s.cfg.Root, it.Path), ID: id})
 			continue
 		}

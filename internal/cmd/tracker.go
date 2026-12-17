@@ -77,7 +77,6 @@ func (s *session) issueLabels(d issueDraft, tmpl gh.Template, defined []string, 
 		add(lb)
 	}
 	if synced {
-		add(memberLabel)
 		add(stateLabel(stateScaffold))
 	}
 	return out, nil
@@ -171,7 +170,7 @@ func (s *session) adoptIssue(issue gh.Issue, kind, rank, state string) {
 			remove = append(remove, l)
 		}
 	}
-	for _, lb := range []gh.Label{memberLabel, stateLabel(state)} {
+	for _, lb := range []gh.Label{stateLabel(state)} {
 		if !has(issue.Labels, lb.Name) {
 			add = append(add, lb)
 		}
