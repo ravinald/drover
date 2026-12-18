@@ -195,7 +195,7 @@ func projectStatus(r projects.Row, now time.Time, loc *time.Location, outDir str
 		q := len(l.Queue)
 		p.Queue = &q
 	}
-	n := len(s.attention(report.all))
+	n := len(s.attention(report.all, s.followUpList(!statusNoTracker)))
 	p.Attention = &n
 	p.Finished, p.LastFinished = report.Trends.Total.Finished, report.Trends.last
 	for _, t := range cfg.Status.Render {

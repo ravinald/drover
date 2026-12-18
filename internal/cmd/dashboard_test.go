@@ -635,7 +635,7 @@ func TestBuiltinDashboardsLinkEverySectionFromTheContents(t *testing.T) {
 	stubPATH(t)
 	s := dashboardProject(t)
 	report := s.statusReport(false, false, dashboardNow)
-	attention := len(s.attention(report.all))
+	attention := len(s.attention(report.all, report.register))
 	var open, done int
 	for _, r := range report.Items {
 		if r.State == stateDone {
