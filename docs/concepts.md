@@ -61,13 +61,14 @@ Reading or writing follow-ups needs `gh`.
 
 `.drover.toml` is executable configuration, and a repository you cloned brings its own.
 Running a project's build has always meant running the project's code; drover sits in the same class as a Makefile, a VS Code task or `direnv`.
-Three keys reach past drover's own process:
+Four keys reach past drover's own process:
 
-| Key             | Reach                                                                                                                                                                                                                                           |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `[runners]`     | The argv `drover run` executes, with the prompt appended as the final argument or piped to stdin. Whatever binary it names is launched with your privileges.                                                                                    |
-| `[verify]`      | A shell command the agent runs. It renders into the prompt as text, and the agent reading that prompt runs it; the one place drover runs it itself is `drover drive`, in an item's worktree, after merging the trunk into the branch.           |
-| `[github] repo` | Which repository `gh` reads. `intake` removes the follow-up label there from an issue it promotes, so a config naming someone else's repository edits their issue. Under `[backlog] mirror = "github"`, `accept` publishes item text there too. |
+| Key                   | Reach                                                                                                                                                                                                                                           |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `[runners]`           | The argv `drover run` executes, with the prompt appended as the final argument or piped to stdin. Whatever binary it names is launched with your privileges.                                                                                    |
+| `[verify]`            | A shell command the agent runs. It renders into the prompt as text, and the agent reading that prompt runs it; the one place drover runs it itself is `drover drive`, in an item's worktree, after merging the trunk into the branch.           |
+| `[github] text_guard` | A command drover runs, from the project root, on every title, body and comment before sending it to the forge.                                                                                                                                  |
+| `[github] repo`       | Which repository `gh` reads. `intake` removes the follow-up label there from an issue it promotes, so a config naming someone else's repository edits their issue. Under `[backlog] mirror = "github"`, `accept` publishes item text there too. |
 
 The `[verify]` line is the one nobody can work out from the config alone: a verify command and a runner both look like a command in the file, and outside `drive` only the runner is executed by drover.
 

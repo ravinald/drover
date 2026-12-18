@@ -1197,9 +1197,28 @@ A project can have either without the other.
 | `mode`            | derived           | `local`, `hybrid`, or `synced`: how work is numbered against the tracker. Unset is `local` without a tracker and `hybrid` with one. See [Tracker modes](concepts.md#tracker-modes).                                                         |
 | `issue_guidance`  | `CONTRIBUTING.md` | The file a session writing issue text reads first, relative to the root. Unset names `CONTRIBUTING.md` when the project has one.                                                                                                            |
 | `assignee`        | none              | GitHub login drover assigns each pull request it opens and an item's own issue when its implementing session starts, in every mode. A separate call after the create, so a login gh cannot resolve warns and never blocks the pull request. |
+| `text_guard`      | none              | **Executed.** Command run on every title, body and comment drover sends to GitHub before it is sent. See [`[github] text_guard`](#github-text_guard).                                                                                       |
 | `state_labels`    | by mode           | Label per state role: `draft`, `ready`, `blocked`, `in-progress`, `implemented`, `merged`, `deferred`. `""` writes none. Unset is `status:` names under synced and `drover:` names otherwise. See [State labels](concepts.md#state-labels). |
 | `kind_labels`     | the kind          | Label per kind in `[ids] namespaces`. A kind may not map to `""`: its label is how drover tells an issue's kind.                                                                                                                            |
 | `severity_labels` | prefixed          | Label per rank: `critical`, `high`, `medium`, `low`. `""` writes none. Unset is `severity_prefix` plus the word. A mapped label also reads back as its rank.                                                                                |
+
+### `[github] text_guard`
+
+```toml
+[github]
+text_guard = ["~/.claude/hooks/drover-text-guard.sh"]
+```
+
+drover writes some of what reaches GitHub itself, with no session in between: the pull request title and body, issues it opens or rewrites under the mirror, the comments `finish` leaves, and the squash message under `[git] signoff`.
+Rules a host keeps for published prose, such as a session's hooks, never see that text, so `text_guard` is where they get it.
+
+The command runs from the project root once per text, with the text on stdin and `DROVER_TEXT_KIND` set to `pr-title`, `pr-body`, `issue-title`, `issue-body`, `comment` or `merge-message`, so one guard can hold a pull request body to rules a one-line comment would fail.
+Exit 0 sends the text.
+Any other exit refuses the write, and the error carries what the command printed; a command that cannot start or gives no answer within two minutes refuses too, because a guard that failed open would publish what it was set up to stop.
+A refused pull request is an `open_pr_failed` park, and a refused mirror write is reported and never parks or stops a drive, as any failed mirror write is.
+
+A leading `~/` expands to the home directory, and a relative path with a slash resolves against the project root.
+The per-user file may set it, which is where a guard that applies to every project on the machine belongs.
 
 `mode` is per-project: the per-user file may not set it, because one value there would open public issues for every project on the machine.
 `synced` is refused at load beside `[backlog] mirror = "github"`, which would rewrite the public issue body with the item's requirements, beside a `[register] backend` that is not the tracker, and when `[frontmatter]` does not declare both `issue` and `kind`.

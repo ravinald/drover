@@ -3779,7 +3779,11 @@ func (s *session) mergeBranchAt(ctx context.Context, id, branch, head string) er
 		if err != nil {
 			return fmt.Errorf("[git] signoff refuses the merge: %w; drover certify %s --head %s", err, id, shortSHA(head))
 		}
-		args = append(args, "--body", s.squashMessage(id, head, c))
+		msg := s.squashMessage(id, head, c)
+		if err := s.labels().Vet(gh.TextMergeMessage, msg); err != nil {
+			return fmt.Errorf("gh pr merge: %w", err)
+		}
+		args = append(args, "--body", msg)
 	}
 	args = append(args, branch)
 	cmd := exec.CommandContext(ctx, "gh", args...) // #nosec G204 -- branch and head come from git, method from validated config
