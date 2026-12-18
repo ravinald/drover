@@ -658,6 +658,11 @@ type GitHub struct {
 	// the project's own rules for what an issue says and how. Empty resolves
 	// through IssueGuidancePath to CONTRIBUTING.md when the project has one.
 	IssueGuidance string `toml:"issue_guidance"`
+	// Assignee is the login drover assigns each pull request it opens and each
+	// item's issue when an implementing session starts on it, so the person
+	// answerable for the work is named on the forge whichever account gh runs
+	// as. Empty assigns nobody.
+	Assignee string `toml:"assignee"`
 	// StateLabels, KindLabels and SeverityLabels rename the labels drover
 	// writes on issues. Each maps a role to the repository's label, and "" to
 	// writing none; a role left out keeps the default. A label named here is

@@ -67,6 +67,22 @@ type Labels struct {
 	// Repo is "owner/name". Setting it removes the inference entirely, which is
 	// the only way a config living outside the work tree can be right.
 	Repo string
+	// Assignee is the login Assign names; empty makes Assign a no-op.
+	Assignee string
+}
+
+// Assign adds labels.Assignee to an issue or pull request, which kind names:
+// "issue" or "pr". It is a separate call from the create on purpose: gh
+// refuses a create whose assignee it cannot resolve, and a pull request that
+// did not open over a misspelled login costs the item its proposal.
+func Assign(labels Labels, kind string, number int) error {
+	if labels.Assignee == "" || number <= 0 {
+		return nil
+	}
+	if _, err := run(labels.Dir, labels.scope([]string{kind, "edit", strconv.Itoa(number), "--add-assignee", labels.Assignee})); err != nil {
+		return fmt.Errorf("assign %s #%d to %s: %w", kind, number, labels.Assignee, err)
+	}
+	return nil
 }
 
 // Issue is one open tracker item.

@@ -31,10 +31,9 @@ type prFacts struct {
 	// never the argv: a gate declared by absolute path names one machine, and
 	// this text is published.
 	Gated bool
-	// Level and By come from the most recent audit row. Empty says nobody
-	// audited, which is a different sentence from a weak level and is written as
-	// one.
-	Level, By string
+	// Level comes from the most recent audit row. Empty says nobody audited,
+	// which is a different sentence from a weak level and is written as one.
+	Level string
 	// BlockedOn is the deps that have not merged. A pull request opens with
 	// them named and the merge does not follow, because the branch is sound and
 	// the work it waits on is somebody else's to accept.
@@ -88,6 +87,9 @@ func (s *session) openPR(it backlog.Item, branch, trunk string, f prFacts) (prop
 	if err != nil {
 		return proposal{}, err
 	}
+	if err := gh.Assign(labels, "pr", n); err != nil {
+		fmt.Fprintf(errOut, "warn: %v\n", err)
+	}
 	s.recordPR(it.ID.Bare(), branch, n)
 	return proposal{Number: n, Created: true}, nil
 }
@@ -117,7 +119,10 @@ func (s *session) recordPR(id, branch string, n int) {
 	}
 }
 
-// openPRBody is the default body: what drover verified, and nothing else.
+// openPRBody is the default body: what drover verified, and nothing else. It
+// never says who wrote the code: the audit's authorship is the operator's
+// record, and the pull request is read by people who were not told how the
+// work was done.
 //
 // A project wanting more configures it; there is no template key yet, and the
 // gap is named in docs/configuration.md rather than left to be discovered.
@@ -135,9 +140,6 @@ func openPRBody(f prFacts) string {
 	}
 	if f.Level != "" {
 		b.WriteString(", and a review recorded the change as " + f.Level)
-		if f.By != "" {
-			b.WriteString(" (code by " + f.By + ")")
-		}
 	} else {
 		b.WriteString(", and no review has recorded a level")
 	}
@@ -174,7 +176,6 @@ func (s *session) factsFor(it backlog.Item) prFacts {
 		Title:     it.Meta["title"],
 		Gated:     len(s.cfg.Loop.MergeGate) > 0 && !openPRForce,
 		Level:     st.Level,
-		By:        st.CodeBy,
 		BlockedOn: backlog.MissingDeps(it, s.done),
 		Closes:    backlog.Ints(it.Get(closesKey)),
 	}

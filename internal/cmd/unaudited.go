@@ -222,6 +222,7 @@ func (s *session) labels() gh.Labels {
 		Limit:         s.cfg.GitHub.PageLimit,
 		Dir:           s.cfg.Root,
 		Repo:          s.cfg.GitHub.Repo,
+		Assignee:      s.cfg.GitHub.Assignee,
 	}
 }
 

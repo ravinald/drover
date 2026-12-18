@@ -680,6 +680,19 @@ func (s *session) writeState(m mirrorIssue, id, state string) {
 	fmt.Fprintf(errOut, "  ✓ %s: %s\n", s.issueRefTo(os.Stderr, m.Number), what)
 }
 
+// assignIssue assigns the item's own issue to [github] assignee as work on it
+// starts, in every tracker mode: an issue intake brought in is worked on as much
+// as one drover opened. A failure warns and never stops the session.
+func (s *session) assignIssue(it backlog.Item) {
+	n := issueOf(it)
+	if s.cfg.GitHub.Assignee == "" || n == 0 || s.handedOn(it) {
+		return
+	}
+	if err := gh.Assign(s.labels(), "issue", n); err != nil {
+		mirrorWarn("%v", err)
+	}
+}
+
 // writeOpen closes or reopens the issue to match whether the item merged.
 func (s *session) writeOpen(m mirrorIssue, id string, done bool) {
 	open := strings.EqualFold(m.State, "OPEN")

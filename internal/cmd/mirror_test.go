@@ -666,3 +666,32 @@ func TestShelfVerbsNeverCallGHWithoutTheMirror(t *testing.T) {
 		t.Errorf("gh was called with the mirror off: %q", calls)
 	}
 }
+
+// An item's own issue is assigned to [github] assignee as its implementing
+// session starts, mirror or not: an issue intake brought in is worked on as
+// much as one drover opened. Without the key nobody is assigned.
+func TestImplementingAssignsTheItemsIssue(t *testing.T) {
+	for _, c := range []struct {
+		name, conf string
+		want       bool
+	}{
+		{"assignee set", noProject + "\n[github]\nassignee = \"ravinald\"\n", true},
+		{"no assignee", noProject, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dir := registerProject(t, c.conf)
+			t.Setenv("XDG_CACHE_HOME", t.TempDir())
+			writeFile(t, filepath.Join(dir, "work", "B02-dep.md"),
+				"---\ntitle: Dep with an issue\ndeps:\nissue: 40\n---\n\nRequirements:\n\n1. Do it.\n")
+			log := stubMirrorGH(t, ghPATH(t), false)
+			s := openIn(t, dir)
+			if _, err := s.launched(mustItem(t, s, "B2"), "run", ledger.StageImplement, "impl"); err != nil {
+				t.Fatal(err)
+			}
+			got := callsTo(t, log, "issue edit 40 --add-assignee ravinald")
+			if (len(got) == 1) != c.want {
+				t.Errorf("assign calls %q, want assigned=%v (all calls %q)", got, c.want, ghCalls(t, log))
+			}
+		})
+	}
+}
