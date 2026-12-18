@@ -15,7 +15,7 @@
 > - <span class="drover-parked">parked</span> [[#^b2|B2]] no_commits: runner_exit · since 1d ago · `drover drive B2`
 > - <span class="drover-scaffold">scaffold</span> [[#^b5|B5]] requirements unwritten · `write B5's requirements, then drover accept B5`
 > - <span class="drover-needs-operator">needs-operator</span> [[#^b12|B12]] trunk_red: vuln · since 9h ago · `fix the trunk, then drover drive B12`
-> - **follow-up** the follow-up list could not be read: the forge was not asked (--no-tracker, or a drive's render) · `drover follow-ups`
+> - **follow-up** the follow-up list could not be read: the forge was not asked (--no-tracker) · `drover follow-ups`
 >
 > ### Long sessions
 >

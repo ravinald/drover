@@ -147,6 +147,32 @@ func median(ds []time.Duration) time.Duration {
 	return (s[len(s)/2-1] + s[len(s)/2]) / 2
 }
 
+// errDriveUnread and errListUnasked say why a follow-up list holds no rows
+// when nobody read it: a drive's render before the drive's first read, and
+// --no-tracker.
+var (
+	errDriveUnread = errors.New("the drive has not read it yet")
+	errListUnasked = errors.New("the forge was not asked (--no-tracker)")
+)
+
+// followUpList is the follow-up list status judges, asked under the gate a
+// tracker read answers to, so --no-tracker and a drive's render leave the forge
+// alone. A drive's render takes the list as the drive last read it. A list
+// nobody read comes back not OK with the reason, because an empty one would
+// read as nothing to triage.
+func (s *session) followUpList(tracker bool) gh.Index {
+	switch last, read := activeDrive.Load().lastRegister(); {
+	case (tracker && !s.offline) || s.cfg.RegisterBackend() != config.BackendGitHub:
+		return s.register()
+	case read:
+		return last
+	case activeDrive.Load() != nil:
+		return gh.Index{Err: errDriveUnread}
+	default:
+		return gh.Index{Err: errListUnasked}
+	}
+}
+
 // statusReport is the object --json emits and a template reads. scoped applies
 // the operator's --all, --sev and --by-sev; a configured render ignores them
 // and carries every item, since a file kept current over a drive has to show
@@ -178,23 +204,16 @@ func (s *session) statusReport(scoped, tracker bool, now time.Time) StatusReport
 		report.LongSessions = s.longSessions(report.Usage.start, now)
 	}
 	report.RateLimit = statusRateLimit(s.readAccount(), now)
-	// Asked under the gate a tracker read answers to, so --no-tracker and a
-	// drive's render leave the forge alone. A drive's render judges the
-	// register as the drive last read it; with no rows read, the error says
-	// so, because an empty list would otherwise read as nothing to triage.
-	index := gh.Index{OK: true}
-	switch last, read := activeDrive.Load().lastRegister(); {
-	case (tracker && !s.offline) || s.cfg.RegisterBackend() != config.BackendGitHub:
-		if index = s.register(); !index.OK {
-			report.FindingsError = index.Reason().Error()
-		}
-	case read:
-		index = last
-	case activeDrive.Load() != nil:
+	index := s.followUpList(tracker)
+	switch {
+	case errors.Is(index.Err, errDriveUnread):
 		report.FindingsError = "the drive has not read the follow-up list yet, so no follow-up is listed"
-	default:
+	case errors.Is(index.Err, errListUnasked):
 		report.FindingsError = "the follow-up list was not read (--no-tracker), so no follow-up is listed"
+	case !index.OK:
+		report.FindingsError = index.Reason().Error()
 	}
+	report.register = index
 	report.FindingsNeedingTriage = s.findingsNeedingTriage(index, s.heldQueue())
 	localize(rows, &report, s.location())
 	report.all = rows
@@ -274,7 +293,7 @@ func (s *session) renderTemplate(ref string, report StatusReport, now time.Time)
 	raw, err := json.Marshal(struct {
 		StatusReport
 		Attention []Attention `json:"attention"`
-	}{report, s.attention(report.all)})
+	}{report, s.attention(report.all, report.register)})
 	if err != nil {
 		return nil, err
 	}
@@ -372,7 +391,7 @@ type Attention struct {
 // will carry. It reads the ledger and the backlog status read, and the register
 // unaudited and follow-ups read; a register that could not be read is an entry saying so,
 // because an empty list would claim nobody filed anything.
-func (s *session) attention(rows []Row) []Attention {
+func (s *session) attention(rows []Row, index gh.Index) []Attention {
 	out := []Attention{}
 	loc := s.location()
 	for _, r := range rows {
@@ -405,10 +424,6 @@ func (s *session) attention(rows []Row) []Attention {
 			out = append(out, Attention{Kind: "unaudited", ID: r.ID, Reason: "merged, and nobody has audited it",
 				Since: r.Finished, Command: "drover audit " + r.ID + ` verified --code-by agent "<what you re-checked>"`})
 		}
-	}
-	index := gh.Index{Err: errors.New("the forge was not asked (--no-tracker, or a drive's render)")}
-	if !s.offline || s.cfg.RegisterBackend() != config.BackendGitHub {
-		index = s.register()
 	}
 	if !index.OK {
 		return append(out, Attention{Kind: "follow-up", Reason: fmt.Sprintf("the follow-up list could not be read: %v", index.Reason()),

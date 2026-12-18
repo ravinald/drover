@@ -377,14 +377,16 @@ func TestStatusListsFindingsNeedingTriageWithNoDrive(t *testing.T) {
 }
 
 // A drive's render on a GitHub register leaves the forge alone, so it lists the
-// rows the drive last read, and before the drive has read any it says so rather
-// than presenting no rows as nothing to triage.
+// rows the drive last read, in the coverage list and the attention list alike,
+// and before the drive has read any both say so rather than presenting no rows
+// as nothing to triage.
 func TestADrivesRenderListsTheRowsTheDriveLastRead(t *testing.T) {
 	t.Cleanup(func() { activeDrive.Store(nil) })
 	dir := registerProject(t, "[github]\nrepo = \"owner/name\"\n")
 	stubGHIssues(t, stubPATH(t), onePage)
 	write(t, filepath.Join(dir, "coverage.tmpl"),
-		"{{len .findings_needing_triage}}|{{with .findings_error}}{{.}}{{end}}")
+		"{{len .findings_needing_triage}}|{{with .findings_error}}{{.}}{{end}}|"+
+			`{{range .attention}}{{if eq .kind "follow-up"}}{{with .id}}{{.}}{{end}}:{{.reason}};{{end}}{{end}}`)
 	r := &driveRenderer{targets: []config.Render{{Template: "coverage.tmpl", Path: "coverage.out"}}}
 	rendered := func() string {
 		t.Helper()
@@ -397,15 +399,17 @@ func TestADrivesRenderListsTheRowsTheDriveLastRead(t *testing.T) {
 	}
 
 	activeDrive.Store(&runningDrive{id: "D1"})
-	if got := rendered(); !strings.HasPrefix(got, "0|") || !strings.Contains(got, "not read the follow-up list") {
-		t.Errorf("before the drive read the register, the render = %q, want no rows and the reason", got)
+	if got := rendered(); !strings.HasPrefix(got, "0|") || !strings.Contains(got, "not read the follow-up list") ||
+		!strings.HasSuffix(got, "|:the follow-up list could not be read: the drive has not read it yet;") {
+		t.Errorf("before the drive read the register, the render = %q, want no rows and the reason in both lists", got)
 	}
 	s, err := open()
 	if err != nil {
 		t.Fatal(err)
 	}
 	s.newFindingWatch().dispatched(s, "B1")
-	if got := rendered(); got != "1|" {
-		t.Errorf("after the drive read the register, the render = %q, want unowned #13 listed", got)
+	if got := rendered(); !strings.HasPrefix(got, "1||13:") || !strings.Contains(got, "(unowned: no item owns it);") ||
+		strings.Contains(got, "could not be read") {
+		t.Errorf("after the drive read the register, the render = %q, want unowned #13 listed in both lists", got)
 	}
 }
