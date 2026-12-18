@@ -674,10 +674,11 @@ It runs `[drive] merge_gate` and reads back what the last review concluded, so a
 A branch whose review sent work back gets none: the fix belongs on the branch, and a document saying the branch may merge would be saying it about work that came back.
 `--force` opens one on your own judgment, which is what a project declaring no merge gate has instead.
 
-The pull request is published text, so it names no item id: an id resolves against a backlog only the operator holds.
+The pull request is published text, so it names no item id, since an id resolves against a backlog only the operator holds, and it never says who or what wrote the code: an audit's `--code-by` is the operator's record.
 Its title renders from [`[github] pr_title`](configuration.md#github), the item's title by default, and on a squash merge that title becomes the trunk commit's subject.
 The body opens on the title, says in words whether the merge gate passed and what level a review recorded, names any unmerged dependency by its issue (`#41`) or, lacking one, its title, and references each issue the item claims on a line of its own.
 Under synced the item's own issue is `Closes #493`, so the merge closes it; every other issue in `closes:` is `Refs #494`, because it closes on the disposition a review records and a closing keyword would close it whatever the review decided.
+With [`[github] assignee`](configuration.md#github) set, the pull request is assigned to that login once it opens.
 
 Then merge it however your project merges pull requests: by hand, with `gh pr merge`, or a button in a browser.
 drover has no opinion about how a merge happens, and `finish` records one it did not perform.

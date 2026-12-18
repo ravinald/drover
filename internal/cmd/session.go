@@ -236,6 +236,7 @@ func (s *session) launched(it backlog.Item, cmd, stage, name string) (runner.Whe
 	}
 	if stage == ledger.StageImplement {
 		s.mirrorState(it, stateRunning)
+		s.assignIssue(it)
 	}
 	return at, nil
 }

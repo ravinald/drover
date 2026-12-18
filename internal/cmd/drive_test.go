@@ -1337,6 +1337,35 @@ func TestNoMergeHoldsWhatTheGatePassed(t *testing.T) {
 	}
 }
 
+// [github] assignee names who answers for the work on the forge, so each pull
+// request drive opens is assigned to that login, in a call of its own after the
+// create: a login gh cannot resolve must not cost the item its pull request.
+func TestDriveAssignsThePullRequestItOpens(t *testing.T) {
+	ghLog := mergeProject(t)
+	conf := readFile(t, ".drover.toml")
+	if strings.Contains(conf, "[github]\n") {
+		conf = strings.Replace(conf, "[github]\n", "[github]\nassignee = \"ravinald\"\n", 1)
+	} else {
+		conf += "\n[github]\nassignee = \"ravinald\"\n"
+	}
+	writeFile(t, ".drover.toml", conf)
+
+	driveAll(t, "--no-merge")
+	creates := prCreates(t, ghLog)
+	if len(creates) != 1 || strings.Contains(creates[0], "--assignee") {
+		t.Fatalf("pr create calls: %q, want one carrying no assignee", creates)
+	}
+	var assigned []string
+	for _, c := range ghCalls(t, ghLog) {
+		if strings.HasPrefix(c, "pr edit 7 --add-assignee ravinald") {
+			assigned = append(assigned, c)
+		}
+	}
+	if len(assigned) != 1 {
+		t.Errorf("the pull request was assigned %d times, want once: %q", len(assigned), ghCalls(t, ghLog))
+	}
+}
+
 // An absent gate is a config error, and catching it at the start means nothing
 // has been paid for yet. A refusal that arrived per item would arrive after a
 // night of launches.
@@ -1755,22 +1784,23 @@ func TestTheDryRunNamesThePushAndThePullRequest(t *testing.T) {
 	}
 }
 
-// The body is published, so nothing machine-local goes in it. A gate declared by
-// absolute path names one filesystem, and naming the key says as much without
-// carrying the operator's home directory into a document strangers read.
+// The body is published, so nothing machine-local goes in it, and nothing about
+// who or what wrote the code. A gate declared by absolute path names one
+// filesystem, and naming the key says as much without carrying the operator's
+// home directory into a document strangers read.
 func TestTheBodyNamesTheGateKeyAndNotItsArgv(t *testing.T) {
-	body := openPRBody(prFacts{Gated: true, Level: "reviewed", By: "agent"})
+	body := openPRBody(prFacts{Gated: true, Level: "reviewed"})
 	if !strings.Contains(body, "the merge gate passed, and a review recorded the change as reviewed") {
 		t.Errorf("the body does not say what passed:\n%s", body)
 	}
-	for _, leak := range []string{"/Users/", "/home/", "/private/tmp", "/var/folders"} {
+	for _, leak := range []string{"/Users/", "/home/", "/private/tmp", "/var/folders", "code by", "agent"} {
 		if strings.Contains(body, leak) {
 			t.Errorf("the body carries a local path (%s):\n%s", leak, body)
 		}
 	}
 	// And no closing keyword: finish closes on a recorded disposition, and GitHub
 	// reads a list behind one keyword as a single reference.
-	withIssues := openPRBody(prFacts{Gated: true, Level: "reviewed", By: "agent", Closes: []int{12, 14}})
+	withIssues := openPRBody(prFacts{Gated: true, Level: "reviewed", Closes: []int{12, 14}})
 	for _, kw := range []string{"Closes #", "Fixes #", "Resolves #"} {
 		if strings.Contains(withIssues, kw) {
 			t.Errorf("the body carries %q, which closes an issue no reviewer judged:\n%s", kw, withIssues)

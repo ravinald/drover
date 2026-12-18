@@ -456,3 +456,21 @@ func TestUnreadDecidesAuthOnTheExitCode(t *testing.T) {
 		}
 	}
 }
+
+// Assign names the configured login on the issue or pull request, and with no
+// login configured asks the forge nothing.
+func TestAssignAddsTheConfiguredLogin(t *testing.T) {
+	log := stubGH(t, "echo '[]'")
+	if err := Assign(Labels{Repo: "o/r"}, "pr", 9); err != nil {
+		t.Fatal(err)
+	}
+	if got := calls(t, log); len(got) != 0 {
+		t.Errorf("no assignee configured, yet gh was asked %q", got)
+	}
+	if err := Assign(Labels{Repo: "o/r", Assignee: "ravinald"}, "issue", 4); err != nil {
+		t.Fatal(err)
+	}
+	if got := calls(t, log); len(got) != 1 || got[0] != "issue edit 4 --add-assignee ravinald --repo o/r" {
+		t.Errorf("gh was asked %q, want one issue edit adding ravinald", got)
+	}
+}

@@ -494,6 +494,10 @@
           "type": "string",
           "description": "The file a session writing issue text reads first: the project's rules for what an issue says and how. Unset is CONTRIBUTING.md when the project has one."
         },
+        "assignee": {
+          "type": "string",
+          "description": "GitHub login drover assigns each pull request it opens and an item's own issue when its implementing session starts. Unset assigns nobody."
+        },
         "state_labels": {
           "type": "object",
           "additionalProperties": false,
