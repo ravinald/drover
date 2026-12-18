@@ -474,3 +474,81 @@ func TestAssignAddsTheConfiguredLogin(t *testing.T) {
 		t.Errorf("gh was asked %q, want one issue edit adding ravinald", got)
 	}
 }
+
+// guardScript writes a text_guard that records the kind and text it was handed
+// and refuses any text containing "code by".
+func guardScript(t *testing.T) (argv []string, seen string) {
+	t.Helper()
+	dir := t.TempDir()
+	seen = filepath.Join(dir, "seen")
+	path := filepath.Join(dir, "guard")
+	script := "#!/bin/sh\n" +
+		"text=$(/bin/cat)\n" +
+		"printf '%s|%s\\n' \"$DROVER_TEXT_KIND\" \"$text\" >> " + seen + "\n" +
+		"case \"$text\" in *'code by'*) echo 'names who wrote the code' >&2; exit 2 ;; esac\n" +
+		"exit 0\n"
+	if err := os.WriteFile(path, []byte(script), 0o700); err != nil { // #nosec G306 -- a stub has to be executable
+		t.Fatal(err)
+	}
+	return []string{path}, seen
+}
+
+// The guard sees every title and body before the forge does, named by kind,
+// and a refusal stops the write with the guard's own words.
+func TestTextGuardVetsEveryTextBeforeTheForge(t *testing.T) {
+	guard, seen := guardScript(t)
+	log := stubGH(t, "echo '[]'")
+	l := Labels{Repo: "o/r", Guard: guard}
+
+	if _, err := CreatePR(l, "topic", "main", "A title", "clean body"); err != nil {
+		t.Fatalf("a clean pull request was refused: %v", err)
+	}
+	_, err := CreatePR(l, "topic2", "main", "A title", "reviewed (code by agent)")
+	if err == nil || !strings.Contains(err.Error(), "text_guard refused the pr-body: names who wrote the code") {
+		t.Fatalf("the refusal = %v, want the guard's reason for the pr-body", err)
+	}
+	if err := Comment(l, 4, "Fixed by #9, code by agent."); err == nil {
+		t.Error("a refused comment was posted")
+	}
+	if err := Close(l, 5, "Completed."); err != nil {
+		t.Errorf("a clean close comment was refused: %v", err)
+	}
+
+	var creates, comments int
+	for _, c := range calls(t, log) {
+		switch {
+		case strings.HasPrefix(c, "pr create"):
+			creates++
+			if strings.Contains(c, "code by") {
+				t.Errorf("refused text reached the forge: %q", c)
+			}
+		case strings.HasPrefix(c, "issue comment"):
+			comments++
+		}
+	}
+	if creates != 1 || comments != 0 {
+		t.Errorf("pr creates %d, issue comments %d; want 1 and 0: %q", creates, comments, calls(t, log))
+	}
+	raw, err := os.ReadFile(seen) // #nosec G304 -- written by the guard stub
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"pr-title|A title\n", "pr-body|clean body\n", "comment|Completed.\n"} {
+		if !strings.Contains(string(raw), want) {
+			t.Errorf("the guard was not handed %q:\n%s", want, raw)
+		}
+	}
+}
+
+// A guard that cannot run refuses: failing open would publish what it was
+// configured to stop.
+func TestTextGuardThatCannotRunRefuses(t *testing.T) {
+	stubGH(t, "echo '[]'")
+	l := Labels{Repo: "o/r", Guard: []string{filepath.Join(t.TempDir(), "absent")}}
+	if err := Comment(l, 4, "hello"); err == nil || !strings.Contains(err.Error(), "text_guard refused the comment") {
+		t.Errorf("a missing guard = %v, want a refusal", err)
+	}
+	if err := (Labels{}).Vet(TextComment, "hello"); err != nil {
+		t.Errorf("no guard configured refused: %v", err)
+	}
+}

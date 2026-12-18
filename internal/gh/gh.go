@@ -12,10 +12,13 @@
 package gh
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"sort"
@@ -69,6 +72,70 @@ type Labels struct {
 	Repo string
 	// Assignee is the login Assign names; empty makes Assign a no-op.
 	Assignee string
+	// Guard is [github] text_guard: the argv Vet runs on each text before it
+	// is sent. Empty sends unchecked.
+	Guard []string
+}
+
+// The kinds of text Vet names in DROVER_TEXT_KIND, so one guard can hold a
+// pull request body to rules a one-line comment would fail.
+const (
+	TextPRTitle      = "pr-title"
+	TextPRBody       = "pr-body"
+	TextIssueTitle   = "issue-title"
+	TextIssueBody    = "issue-body"
+	TextComment      = "comment"
+	TextMergeMessage = "merge-message"
+)
+
+// guardLimit bounds one guard run. A guard may ask a model for a verdict, which
+// takes seconds, and one that hangs refuses rather than holding a drive.
+const guardLimit = 2 * time.Minute
+
+// Vet runs the guard on text of the given kind, from the project root, with the
+// text on stdin. A non-zero exit, a timeout or a guard that cannot start all
+// refuse: a guard exists to stop text, and failing open would publish exactly
+// what it was configured to catch.
+func (l Labels) Vet(kind, text string) error {
+	if len(l.Guard) == 0 || strings.TrimSpace(text) == "" {
+		return nil
+	}
+	name := l.Guard[0]
+	if name == "~" || strings.HasPrefix(name, "~/") {
+		if home, err := os.UserHomeDir(); err == nil {
+			name = filepath.Join(home, strings.TrimPrefix(strings.TrimPrefix(name, "~"), "/"))
+		}
+	} else if strings.ContainsRune(name, filepath.Separator) && !filepath.IsAbs(name) && l.Dir != "" {
+		name = filepath.Join(l.Dir, name)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), guardLimit)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, name, l.Guard[1:]...) // #nosec G204 -- [github] text_guard is the operator's executed config, like merge_gate
+	cmd.Dir = l.Dir
+	cmd.Env = append(os.Environ(), "DROVER_TEXT_KIND="+kind)
+	cmd.Stdin = strings.NewReader(text)
+	var out strings.Builder
+	cmd.Stdout, cmd.Stderr = &out, &out
+	if err := cmd.Run(); err != nil {
+		why := strings.TrimSpace(out.String())
+		if ctx.Err() != nil {
+			why = "no answer within " + guardLimit.String()
+		} else if why == "" {
+			why = err.Error()
+		}
+		return fmt.Errorf("[github] text_guard refused the %s: %s", kind, why)
+	}
+	return nil
+}
+
+// vetAll runs Vet over pairs of kind and text, stopping at the first refusal.
+func (l Labels) vetAll(pairs ...string) error {
+	for i := 0; i+1 < len(pairs); i += 2 {
+		if err := l.Vet(pairs[i], pairs[i+1]); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Assign adds labels.Assignee to an issue or pull request, which kind names:
@@ -536,6 +603,9 @@ func closeAs(labels Labels, number int, reason, comment string) error {
 		args = append(args, "--reason", reason)
 	}
 	if comment != "" {
+		if err := labels.Vet(TextComment, comment); err != nil {
+			return fmt.Errorf("close issue #%d: %w", number, err)
+		}
 		args = append(args, "--comment", comment)
 	}
 	if _, err := run(labels.Dir, labels.scope(args)); err != nil {
@@ -548,6 +618,9 @@ func closeAs(labels Labels, number int, reason, comment string) error {
 func Comment(labels Labels, number int, body string) error {
 	if strings.TrimSpace(body) == "" {
 		return fmt.Errorf("comment on issue #%d: nothing to say", number)
+	}
+	if err := labels.Vet(TextComment, body); err != nil {
+		return fmt.Errorf("comment on issue #%d: %w", number, err)
 	}
 	if _, err := run(labels.Dir, labels.scope([]string{
 		"issue", "comment", strconv.Itoa(number), "--body", body,
@@ -638,6 +711,9 @@ func CreateIssue(labels Labels, title, body string, apply []Label, parent int) (
 	if strings.TrimSpace(title) == "" {
 		return 0, fmt.Errorf("open an issue: no title")
 	}
+	if err := labels.vetAll(TextIssueTitle, title, TextIssueBody, body); err != nil {
+		return 0, fmt.Errorf("open an issue for %q: %w", title, err)
+	}
 	labels.ensure(apply)
 	args := []string{"issue", "create", "--title", title, "--body", body}
 	for _, lb := range apply {
@@ -665,6 +741,9 @@ func EditIssue(labels Labels, number int, add []Label, remove []string, body *st
 		args = append(args, "--remove-label", name)
 	}
 	if body != nil {
+		if err := labels.Vet(TextIssueBody, *body); err != nil {
+			return fmt.Errorf("edit issue #%d: %w", number, err)
+		}
 		args = append(args, "--body", *body)
 	}
 	if len(args) == 3 {
@@ -699,6 +778,9 @@ func AddBlockedBy(labels Labels, number int, deps []int) error {
 func Reopen(labels Labels, number int, comment string) error {
 	args := []string{"issue", "reopen", strconv.Itoa(number)}
 	if comment != "" {
+		if err := labels.Vet(TextComment, comment); err != nil {
+			return fmt.Errorf("reopen issue #%d: %w", number, err)
+		}
 		args = append(args, "--comment", comment)
 	}
 	if _, err := run(labels.Dir, labels.scope(args)); err != nil {
@@ -839,6 +921,9 @@ func CreatePR(labels Labels, head, base, title, body string) (int, error) {
 		return 0, fmt.Errorf("open a pull request for %s: %w", head, err)
 	} else if ok {
 		return n, nil
+	}
+	if err := labels.vetAll(TextPRTitle, title, TextPRBody, body); err != nil {
+		return 0, fmt.Errorf("open a pull request for %s: %w", head, err)
 	}
 	out, err := run(labels.Dir, labels.scope([]string{
 		"pr", "create", "--head", head, "--base", base,

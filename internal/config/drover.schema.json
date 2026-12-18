@@ -498,6 +498,11 @@
           "type": "string",
           "description": "GitHub login drover assigns each pull request it opens and an item's own issue when its implementing session starts. Unset assigns nobody."
         },
+        "text_guard": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Executed. Command drover runs on every title, body and comment before sending it to GitHub, from the project root, with the text on stdin and DROVER_TEXT_KIND set to pr-title, pr-body, issue-title, issue-body, comment or merge-message. A non-zero exit, a timeout or a command that cannot start refuses the write. Unset sends unchecked."
+        },
         "state_labels": {
           "type": "object",
           "additionalProperties": false,

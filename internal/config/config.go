@@ -663,6 +663,12 @@ type GitHub struct {
 	// answerable for the work is named on the forge whichever account gh runs
 	// as. Empty assigns nobody.
 	Assignee string `toml:"assignee"`
+	// TextGuard is executed: an argv drover runs on every title, body and
+	// comment before it reaches the forge, with the text on stdin and
+	// DROVER_TEXT_KIND naming what it is. A non-zero exit refuses the write.
+	// drover writes text no session sees, so a host's own rules for published
+	// prose reach it only through here. Empty sends unchecked.
+	TextGuard []string `toml:"text_guard"`
 	// StateLabels, KindLabels and SeverityLabels rename the labels drover
 	// writes on issues. Each maps a role to the repository's label, and "" to
 	// writing none; a role left out keeps the default. A label named here is
