@@ -1049,7 +1049,8 @@ Items come in backlog order, then the follow-ups.
 `attention` covers the whole backlog whatever `--all` or `--sev` print, since a merged item nobody audited waits on someone whether or not the view shows it.
 
 A source that could not be read is an entry rather than an absence.
-A follow-up list `gh` could not reach, or one nobody asked because of `--no-tracker` or because a drive is rendering, is one `follow-up` entry with no `id` whose `reason` names why and whose `command` is `drover follow-ups`.
+`attention` reads the same follow-up list as `findings_needing_triage`: a drive's render takes the list as the drive last read it, and leaves the forge alone.
+A follow-up list `gh` could not reach, one nobody asked because of `--no-tracker`, or one a drive's render came before the drive's first read of, is one `follow-up` entry with no `id` whose `reason` names why and whose `command` is `drover follow-ups`.
 An empty `attention` therefore means nothing waits on anyone.
 
 `attention` is in the template's data and not in `status --json`, because it reads the follow-up list, which `--json` never asks.

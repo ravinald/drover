@@ -185,6 +185,9 @@ type StatusReport struct {
 	// template's attention list reads: a merged item nobody audited is waiting on
 	// somebody whether or not the view shows merged rows.
 	all []Row
+	// register is the follow-up list FindingsNeedingTriage was judged from,
+	// handed to the attention list so the two sections of one render agree.
+	register gh.Index
 }
 
 func glyph(state string) string {
