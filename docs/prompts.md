@@ -48,6 +48,7 @@ A field a command does not fill is present and empty, never absent: a review tem
 | `.Audits`             | int      | Recorded audits.                                                                                                                                                                                                                                              |
 | `.Rounds`             | int      | Times a review has sent it back since the last `amend`.                                                                                                                                                                                                       |
 | `.Repeated`           | bool     | Method: this item has been round the loop before.                                                                                                                                                                                                             |
+| `.AskScope`           | bool     | Method: the review brief asks whether the diff is still one item.                                                                                                                                                                                             |
 | `.Changes`            | string   | Method: what the last review sent back, the heading excluded.                                                                                                                                                                                                 |
 | `.ChangesHeading`     | string   | Method: the heading `drover request-changes` writes under.                                                                                                                                                                                                    |
 | `.Cleared`            | bool     | Method: that section holds a discharged block rather than findings.                                                                                                                                                                                           |
@@ -70,7 +71,9 @@ Rendering them again is how a prompt names the section rather than leaving an ag
 A template that renders neither is not wrong; one that renders the findings and not the invariants has told the agent what broke and not what may not.
 
 `.Runs`, `.Reviews` and `.Audits` are counted separately rather than added into one round number, because they come apart: a project that pipes `drover review` records no review launch, and a person who reads the diff by hand records no launch at all.
-`.Repeated` is the one condition worth branching on: on a first pass there is no trend to report.
+`.Repeated` is the condition worth branching on for the counts: on a first pass there is no trend to report.
+`.AskScope` is set on any pass where `.Unnamed` lists a file or `.ScopeUnavailable` holds a reason, and on a repeated pass whenever the branch modified anything.
+An unnamed file is a fact about this diff rather than a trend, and an item drafted wider than its request spreads on its first run, so the first review is where the question earns its place; a first pass whose diff kept to its citations does not ask it.
 
 Every prompt carries them, the implement prompt included.
 The agent choosing how wide to look is the implementing one, and it was the one drover told nothing: without the counts, a fifth correction pass reads the same prompt as the first, so each fix closes the case it was handed and the next review finds the one beside it.
@@ -159,6 +162,7 @@ The audit note rides verbatim because a re-review needs to read what the last pa
 A body citing few paths has most of its diff unnamed whatever the work did, so the number is ambiguous where the list is not: a reviewer reading three storage backends recognizes a contract the item never named.
 An item whose diff mostly leaves its cited files tends to take more passes, which is enough to ask the question and nowhere near enough to answer it.
 `.ScopeUnavailable` carries the reason git could not say, for `Recent.Unavailable`'s reason: an unasked question and a clean answer render alike.
+Because a body citing few paths leaves most of its diff unnamed, the built-in review brief asks the scope question on most first reviews; the list, not the count, is what makes it cheap to answer.
 
 Modified files only.
 A feature creates files no body could have named, and a body cites the code it is about rather than the test that does not exist yet, so counting either puts clean work beside work that spread.

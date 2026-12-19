@@ -523,3 +523,65 @@ func TestReviewBriefLeavesTheFullGateToAMergeGate(t *testing.T) {
 		t.Errorf("a brief with no merge gate lost the full verify command\n%s", out)
 	}
 }
+
+// The scope question asks on a first review whenever the branch reached a file
+// the body never names, or git could not say what it changed, and stays away
+// from a first review whose diff kept to its citations.
+func TestReviewTemplateAsksScopeOnAFirstReview(t *testing.T) {
+	const question = "would a reader of the numbered list alone"
+	for _, c := range []struct {
+		name        string
+		modified    int
+		unnamed     []string
+		unavailable string
+		want        []string
+		absent      bool
+	}{
+		{name: "unnamed files", modified: 3, unnamed: []string{"internal/server/proxy.go", "internal/policy/rule.go"},
+			want: []string{"Whether this is still one item.", "internal/server/proxy.go", "internal/policy/rule.go", question}},
+		{name: "diff unread", unavailable: "git diff failed", want: []string{"Whether this is still one item.", "git diff failed"}},
+		{name: "inside its citations", modified: 2, absent: true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			d := reviewSample()
+			d.Runs, d.Audits = 1, 0
+			d.Modified, d.Unnamed, d.ScopeUnavailable = c.modified, c.unnamed, c.unavailable
+			if d.Repeated() {
+				t.Fatal("the sample is not a first review")
+			}
+			out, err := Render("review", ReviewTemplate(), d)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if c.absent {
+				if strings.Contains(out, "Whether this is still one item.") {
+					t.Errorf("a first review whose diff kept to its citations asks the scope question:\n%s", out)
+				}
+				return
+			}
+			for _, w := range c.want {
+				if !strings.Contains(out, w) {
+					t.Errorf("missing %q\n---\n%s", w, out)
+				}
+			}
+		})
+	}
+}
+
+// An open-set requirement routed to the operator carries a narrower default,
+// and the probes for a further case stay out of the body the next run reads.
+func TestReviewTemplateLeansNarrowOnAnOpenSet(t *testing.T) {
+	out, err := Render("review", ReviewTemplate(), reviewSample())
+	if err != nil {
+		t.Fatal(err)
+	}
+	flat := strings.Join(strings.Fields(out), " ")
+	for _, want := range []string{
+		"Name the cases already met and the further case, and recommend the narrower reading unless the item's title or opening paragraph names the further case",
+		"A probe test for the further case stays in your audit note and never goes in the file you hand `--operator`",
+	} {
+		if !strings.Contains(flat, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+}

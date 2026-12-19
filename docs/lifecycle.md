@@ -464,6 +464,11 @@ When a live check's failure opened the round, the refused findings may ask only 
 A launch, a send-back or a commit after the pass takes that answer back, and a live pass never answers a refusal a review opened, since that review asked for a code change or a decision.
 Only a review's `changes` rows count toward the cap; drive's own send-backs, for a verify command, a trunk conflict or a `[numbered_files]` clash, carry their source on the row and are counted apart.
 A finding no implementing session can meet as written, because it waits on an upstream release, a decision nobody has made or evidence no source publishes, goes back with `--operator N[,N...]` instead, its reason under a heading naming the requirement: the row carries `operator`, and `drive` parks the item `needs_decision` for the operator rather than spending rounds the implementer cannot win.
+A requirement worded over an open set ("every", "each", "any", "all") whose listed or obvious cases the branch meets goes the same way when a review finds a further case: the reviewer names the cases met and the further one, and recommends the narrower reading unless the item's title or opening paragraph names the further case.
+A probe test for that case stays in the reviewer's audit note, never in the file handed to `--operator`, because that file becomes the body the next run reads and a run would otherwise start on tests for a scope nobody chose.
+
+The review brief also asks whether the diff is still one item, listing each modified source file the body never names, on the first review as on later ones; a first review whose diff kept to its citations does not ask.
+A reviewer who answers no routes the spread work to `SPLIT-OUT` rather than another round.
 That matters because the pattern is the diagnosis: five send-backs reading "record the cache hit", "persist by key", "compare the metadata", "take it from the open handle", "publish by rename" are one guarantee nobody stated, and each of them on its own reads as a clean fix to a real defect.
 
 ### Which way a split points

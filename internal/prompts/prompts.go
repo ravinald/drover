@@ -690,12 +690,21 @@ func (d Data) Earlier() []Round {
 // numbers cannot disagree, and a method so no template has to subtract.
 func (d Data) Named() int { return d.Modified - len(d.Unnamed) }
 
-// Repeated reports an item that has been round the loop before. It is the one
-// condition the brief tests, so the threshold lives here rather than in the
-// template: on a first pass there is no trend to report, and a line saying so
-// on every brief in every project is noise that invites a reader to wonder what
-// it is for.
+// Repeated reports an item that has been round the loop before. The threshold
+// lives here rather than in the template: on a first pass there is no trend to
+// report, and a line saying so on every brief in every project is noise that
+// invites a reader to wonder what it is for.
 func (d Data) Repeated() bool { return d.Runs > 1 || d.Audits > 1 }
+
+// AskScope reports whether the review brief asks if the diff is still one
+// item. A file the body never names, or a diff git could not read, is a fact
+// about this branch rather than a trend, so it asks on a first pass too: an
+// item drafted too wide spreads on its first run, and the first review is the
+// last one before an operator is handed a recommendation to widen it further.
+// A diff inside its citations asks only once the item has been round before.
+func (d Data) AskScope() bool {
+	return len(d.Unnamed) > 0 || d.ScopeUnavailable != "" || (d.Repeated() && d.Modified > 0)
+}
 
 // MergedDeps is every dep the ledger records done whose body drover could read.
 //
