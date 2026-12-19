@@ -821,6 +821,10 @@ stderr names the verify command and the two trunk commits before it runs, and it
   - **The trunk's worktree will not set up:** the item parks `gate_unrunnable`, and the merge is undone and not pushed.
 - **No verify command applies:** drive says so on stderr and carries on as if it had passed.
   A project with no `[verify]` has chosen no verify command.
+- **[`[drive] catch_up_verify`](configuration.md#drive) is `forge`:** drive pushes the merge without running the verify command, and the new head's checks judge it.
+  A red check the trunk's latest completed run does not share sends the item back with the lines its job log says failed, before the merge gate runs, and the row's `verify` reads `failed`.
+  A red check the trunk shares parks `trunk_red` and stops the drive.
+  A head no workflow ran on gets the verify command after all, with the merge already pushed.
 
 An interrupt during either run parks the item `interrupted`, undoes the merge and keeps the item's worktree as the verify command left it.
 A branch already level with the trunk runs none of this: its own sessions ran its verify command.

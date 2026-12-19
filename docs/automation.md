@@ -1391,7 +1391,7 @@ A [live check](configuration.md#live) runs after the branch update and before th
 `live_busy` is a lock held past `[live] wait`, `live_unavailable` a check that exited `4` or never started, and `live_failed` a run whose result drover could not record or send back.
 
 `from` is the trunk commit the branch last held and `to` the `origin/<trunk>` commit merged in.
-`verify` is `passed`; `failed` (the merged tree failed and the trunk alone passed, so the item was sent back and parked `gate_refused`); `trunk_red` (the trunk failed the verify command alone); `skipped` (no verify command applies to the item, so nothing checked the merged tree); or `unrunnable` (the trunk's worktree would not set up, or an interrupt stopped the verify command).
+`verify` is `passed`; `forge` (pushed under `[drive] catch_up_verify = "forge"` and its checks did not fail); `failed` (the merged tree failed, its verify command or, under `forge`, a check the trunk does not share, so the item was sent back and parked `gate_refused`); `trunk_red` (the trunk failed the verify command alone); `skipped` (no verify command applies to the item, so nothing checked the merged tree); or `unrunnable` (the trunk's worktree would not set up, or an interrupt stopped the verify command).
 The summary on stderr adds the same fact to the item's outcome, as in `updated to main@3f2a9c1e0b7d; verify command passed`.
 The branch update runs whenever `[drive] merge_gate` is declared, under `--no-merge` too, because the merge gate reads the branch either way.
 `protected_paths` and the review's diff are measured from where the branch left the trunk, counting origin's, so a file the trunk gained never reads as the item's.

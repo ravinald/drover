@@ -660,6 +660,37 @@ func TestFailurePatternsMustCompile(t *testing.T) {
 	}
 }
 
+// [drive] catch_up_verify is local or forge, and forge needs drive to push.
+func TestCatchUpVerify(t *testing.T) {
+	for _, c := range []struct {
+		name, body, refused string
+		forge               bool
+	}{
+		{name: "default"},
+		{name: "local", body: "\n[drive]\ncatch_up_verify = \"local\"\n"},
+		{name: "forge", body: "\n[drive]\ncatch_up_verify = \"forge\"\n", forge: true},
+		{name: "invalid", body: "\n[drive]\ncatch_up_verify = \"ci\"\n", refused: `drive.catch_up_verify is "ci"`},
+		{name: "no git", body: "\n[drive]\ncatch_up_verify = \"forge\"\n\n[git]\nenabled = false\n", refused: "needs git"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			root := write(t, map[string]string{FileName: minimal + c.body, "go.mod": "module x\n"})
+			cfg, err := Load(root)
+			if c.refused != "" {
+				if err == nil || !strings.Contains(err.Error(), c.refused) {
+					t.Fatalf("load = %v, want a refusal naming %q", err, c.refused)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if cfg.Loop.CatchUpByForge() != c.forge {
+				t.Errorf("CatchUpByForge() = %v, want %v", cfg.Loop.CatchUpByForge(), c.forge)
+			}
+		})
+	}
+}
+
 // [git] merge_method picks the flag drive hands `gh pr merge`. Unset is squash;
 // anything outside the three methods gh knows is refused at load rather than at
 // the first merge of a drive.

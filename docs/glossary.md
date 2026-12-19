@@ -279,19 +279,20 @@ Ledger stage rows, drive event stages, and the events `drive --events`, `attach`
 
 What merging the trunk into a branch came to: the verify command's word in `update_branch.verify`, and the result of updating another open pull request or a branch at dispatch.
 
-| Term         | Meaning                                                                     |
-| ------------ | --------------------------------------------------------------------------- |
-| `up_to_date` | Another open pull request already contained the trunk; nothing merged.      |
-| `passed`     | The trunk merged in and the verify command passed on the result.            |
-| `failed`     | The verify command failed on the merged tree, which the trunk passes alone. |
-| `sequence`   | Numbered files the branch added clash with the trunk's.                     |
-| `trunk_red`  | The trunk fails the verify command on its own.                              |
-| `skipped`    | The project declares no verify command.                                     |
-| `unrunnable` | The verify command did not finish on the merged tree.                       |
-| `conflict`   | The trunk would not merge into another open pull request.                   |
-| `kept`       | Another open pull request was not updated, for the reason given.            |
-| `merged`     | At dispatch: the trunk was committed onto the branch before the session.    |
-| `parked`     | At dispatch: a conflict stopped the item before any session started.        |
+| Term         | Meaning                                                                           |
+| ------------ | --------------------------------------------------------------------------------- |
+| `up_to_date` | Another open pull request already contained the trunk; nothing merged.            |
+| `passed`     | The trunk merged in and the verify command passed on the result.                  |
+| `failed`     | The verify command failed on the merged tree, which the trunk passes alone.       |
+| `forge`      | Pushed under `[drive] catch_up_verify = "forge"`, and its checks did not fail it. |
+| `sequence`   | Numbered files the branch added clash with the trunk's.                           |
+| `trunk_red`  | The trunk fails the verify command on its own.                                    |
+| `skipped`    | The project declares no verify command.                                           |
+| `unrunnable` | The verify command did not finish on the merged tree.                             |
+| `conflict`   | The trunk would not merge into another open pull request.                         |
+| `kept`       | Another open pull request was not updated, for the reason given.                  |
+| `merged`     | At dispatch: the trunk was committed onto the branch before the session.          |
+| `parked`     | At dispatch: a conflict stopped the item before any session started.              |
 
 ## Check finding kinds
 
@@ -485,11 +486,12 @@ The `.drover.toml` sections, with the keys whose names carry drover vocabulary.
 | `[intake]`                   | The `stop_marker` line that keeps a scaffold unrunnable.                                                                                                                                                |
 | `[agents]`                   | The generated instructions: `principles` and `addendum`.                                                                                                                                                |
 | `[git]`                      | Whether drover drives git, `merge_check`, `merge_method`, `signoff` and `trailers`.                                                                                                                     |
-| `[drive]`                    | Drive settings: `merge_gate`, `protected_paths`, `worktree_links`, `worktree_setup` and `max_load`.                                                                                                     |
+| `[drive]`                    | Drive settings: `merge_gate`, `protected_paths`, `worktree_links`, `worktree_setup`, `max_load` and `catch_up_verify`.                                                                                  |
 | `[drive] merge_gate`         | The merge gate: the command that decides whether a branch may merge.                                                                                                                                    |
 | `[drive] protected_paths`    | Globs a merge will not carry unattended.                                                                                                                                                                |
 | `[drive] worktree_links`     | Paths drive symlinks into each item's worktree.                                                                                                                                                         |
 | `[drive] worktree_setup`     | A command drive runs in each new worktree.                                                                                                                                                              |
+| `[drive] catch_up_verify`    | Whether a branch update is judged by the verify command run locally or by the pushed head's checks.                                                                                                     |
 | `[finish]`                   | `post_check`, the command run after each finish.                                                                                                                                                        |
 | `[live]`                     | `default`, `wait`, and one `[live.<name>]` check run before the merge.                                                                                                                                  |
 | `[numbered_files]`           | Globs of numbered files that must not share a number.                                                                                                                                                   |

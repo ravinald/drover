@@ -572,7 +572,30 @@ type Loop struct {
 	// well before it ran out of memory, and the CPU count is where a load
 	// average starts to mean waiting. Read it through LoadCeiling.
 	MaxLoad float64 `toml:"max_load"`
+	// CatchUpVerify says what judges the tree a catch-up merge produces: one of
+	// CatchUpVerifyModes, read through CatchUpByForge.
+	//
+	// "local" runs the item's verify command on it before the push. "forge"
+	// pushes it and lets the head's check runs judge it, which in a project
+	// whose verify command is its CI saves one full suite run per catch-up;
+	// in one whose verify command and CI differ it drops whatever only the
+	// local run checked, so it is never the default.
+	CatchUpVerify string `toml:"catch_up_verify"`
 }
+
+// The values [drive] catch_up_verify accepts.
+const (
+	CatchUpLocal = "local"
+	CatchUpForge = "forge"
+)
+
+// CatchUpVerifyModes are the values [drive] catch_up_verify accepts, default
+// first.
+func CatchUpVerifyModes() []string { return []string{CatchUpLocal, CatchUpForge} }
+
+// CatchUpByForge reports whether the forge's checks, rather than a local run
+// of the verify command, judge a caught-up head.
+func (l Loop) CatchUpByForge() bool { return l.CatchUpVerify == CatchUpForge }
 
 // LoadCeiling is [drive] max_load, or the CPU count where none is declared.
 func (l Loop) LoadCeiling() float64 {
@@ -1807,6 +1830,14 @@ func (c *Config) validate(path string) error {
 	}
 	if len(c.Finish.After) > 0 && strings.TrimSpace(c.Finish.After[0]) == "" {
 		return fmt.Errorf("%s: finish.post_check names no command: its first element is the binary to run", path)
+	}
+	if c.Loop.CatchUpVerify != "" && !slices.Contains(CatchUpVerifyModes(), c.Loop.CatchUpVerify) {
+		return fmt.Errorf("%s: drive.catch_up_verify is %q (known: %s)",
+			path, c.Loop.CatchUpVerify, strings.Join(CatchUpVerifyModes(), ", "))
+	}
+	if c.Loop.CatchUpByForge() && !c.Git.On() {
+		return fmt.Errorf("%s: drive.catch_up_verify = %q needs git: with [git] enabled = false drive pushes nothing, so no forge ever checks a caught-up head",
+			path, CatchUpForge)
 	}
 	if c.Loop.MaxLoad < 0 {
 		return fmt.Errorf("%s: drive.max_load is %g: give a load average above 0, or leave it unset for the CPU count", path, c.Loop.MaxLoad)

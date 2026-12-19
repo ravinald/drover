@@ -116,6 +116,10 @@ func (c *Config) layerGlobal(path string) error {
 		return fmt.Errorf("%s: git.merge_method is how one repository merges, so it is per-project: "+
 			"set it in that project's %s, not here", path, FileName)
 	}
+	if md.IsDefined("drive", "catch_up_verify") {
+		return fmt.Errorf("%s: drive.catch_up_verify depends on what one repository's CI runs, so it is per-project: "+
+			"set it in that project's %s, not here", path, FileName)
+	}
 	for _, key := range []string{"signoff", "trailers"} {
 		if md.IsDefined("git", key) {
 			return fmt.Errorf("%s: git.%s says how one repository certifies what merges, so it is per-project: "+

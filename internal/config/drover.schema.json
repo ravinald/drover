@@ -399,6 +399,12 @@
           "type": "number",
           "exclusiveMinimum": 0,
           "description": "The 1-minute load average above which drive holds dispatch while [supervise] host_load_admission is auto. Unset means the host's CPU count. At off, the default, drive never reads the load."
+        },
+        "catch_up_verify": {
+          "type": "string",
+          "enum": ["local", "forge"],
+          "default": "local",
+          "description": "What judges the tree a catch-up merge of the trunk produces. \"local\": drive runs the item's verify command on it before pushing. \"forge\": drive pushes it and the head's check runs judge it; a head no check runs on falls back to the local run. Choose forge only where the verify command and CI run the same checks. Per-project only."
         }
       }
     },
