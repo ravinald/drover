@@ -443,7 +443,7 @@ Then:
   `BRANCH-REGRESSION`. A harmless one goes in your audit note, named, because a
   judgment nobody wrote down is one nobody can falsify; it costs no round.
 {{- block "checks" . }}{{ end }}
-{{- if and .Repeated (or .Modified .ScopeUnavailable) }}
+{{- if .AskScope }}
 - Whether this is still one item.
 {{- if .ScopeUnavailable }}
   What the branch changed went unread:
@@ -488,7 +488,13 @@ Then:
   - A case outside the ones a requirement lists, under a requirement worded
     over an open set ("every", "each", "any", "all") whose listed or obvious
     cases the branch meets. Which further cases are in scope is the
-    operator's call; name the case and the cases already met.
+    operator's call. Name the cases already met and the further case, and
+    recommend the narrower reading unless the item's title or opening
+    paragraph names the further case: the narrower reading is what the
+    operator accepted, and the wider one is a proposal. A probe test for the
+    further case stays in your audit note and never goes in the file you hand
+    `--operator`, which becomes the body the next run reads, so no run starts
+    on tests for a scope nobody chose.
 
       drover request-changes {{ .ID }} -f <file> --operator N[,N...]
 
