@@ -547,6 +547,11 @@ type DriveItem struct {
 	// unchecked is a gate that passed on a head no workflow had run on, so
 	// the merge settles the checks again once the pull request is open.
 	unchecked bool
+	// forgeHead is a catch-up merge pushed under [drive] catch_up_verify =
+	// "forge" that no check has judged yet. Its checks stand in for the
+	// verify command, so a red one goes back to the branch as a failed
+	// catch-up would, whatever the merge gate makes of it.
+	forgeHead string
 	// signoff is the same for a park only the operator's attestation lifts, an
 	// [operator] requirement or [git] signoff: the command that records it.
 	signoff string
@@ -584,8 +589,10 @@ type CatchUp struct {
 // What the item's gate said about a caught-up tree. failed is this branch
 // meeting the trunk; trunk_red is the trunk failing on its own; sequence is a
 // numbered file the branch added that clashes with or sorts below the trunk's,
-// found before the gate ran.
+// found before the gate ran; forge is a tree pushed for the forge's checks to
+// judge, under [drive] catch_up_verify = "forge", which they did not fail.
 const (
+	catchUpForge      = "forge"
 	catchUpPassed     = "passed"
 	catchUpFailed     = "failed"
 	catchUpSequence   = "sequence"
@@ -748,6 +755,13 @@ the merge is pushed, its output goes back to the branch as a request for changes
 item goes back to its implementing session as a merge gate refusal does; a
 trunk that fails alone parks trunk_red, pushes nothing and stops the drive. A conflict parks trunk_conflict naming the files,
 and nothing is ever force-pushed.
+
+Under [drive] catch_up_verify = "forge" the merge is pushed without the verify
+command and the new head's checks judge it instead: a red check the trunk's
+latest completed run does not share goes back to the branch with its log lines,
+before the merge gate runs; one the trunk shares parks trunk_red; a head no
+workflow ran on gets the verify command after all. Choose it only where the
+verify command and CI run the same checks.
 
 Before the verify command or the merge gate reads a pushed head, drive waits for its checks and
 classifies each red one ([forge] in docs/configuration.md): infra, a log line
@@ -3087,6 +3101,7 @@ func findingsTally(t DriveTotals) string {
 // outcome.
 func catchUpClause(trunk string, c *CatchUp) string {
 	said := map[string]string{
+		catchUpForge:      "the forge's checks judged it",
 		catchUpPassed:     "verify command passed",
 		catchUpFailed:     "verify command failed",
 		catchUpSequence:   "numbered files out of order, merge undone",
@@ -4404,6 +4419,9 @@ func (s *session) driveFinish(ctx context.Context, it backlog.Item, d *DriveItem
 			}
 			return park(checks.park, checks.reason)
 		}
+		if out, stop := s.judgeForgeCatchUp(ctx, it, d, park, trunk, head, &checks); stop {
+			return out
+		}
 	}
 	return s.finishAtHead(ctx, it, d, park, trunk, deadline, &checks)
 }
@@ -4612,6 +4630,9 @@ func (s *session) mergeByGate(ctx context.Context, it backlog.Item, d *DriveItem
 		}
 		return park(checks.park, checks.reason)
 	}
+	if out, stop := s.judgeForgeCatchUp(ctx, it, d, park, trunk, head, &checks); stop {
+		return out
+	}
 	code, read, out, res, gerr := s.gateAtHead(ctx, it, d, park, trunk, deadline, &checks)
 	if res != nil {
 		return *res
@@ -4785,6 +4806,9 @@ func (s *session) catchUp(ctx context.Context, it backlog.Item, d *DriveItem, tr
 	if err := s.pushBranch(d.Branch); err != nil {
 		d.setDetail(pushDetail(s.cfg.Root, err))
 		return c, "push_failed", "the branch took the trunk and would not push: " + err.Error()
+	}
+	if c.row.Verify == catchUpForge {
+		d.forgeHead, _ = revParse(dir, "HEAD")
 	}
 	return c, "", ""
 }
@@ -5119,10 +5143,24 @@ func (s *session) verifyCatchUp(ctx context.Context, it backlog.Item, d *DriveIt
 			d.ID, d.Branch, trunk)
 		return catchUpSkipped, "", "", ""
 	}
+	if s.cfg.Loop.CatchUpByForge() {
+		fmt.Fprintf(errOut, "  · %s: %s merged with %s (%s..%s) is pushed without running its verify command; "+
+			"[drive] catch_up_verify is forge, so the forge's checks will judge the merged head\n",
+			d.ID, d.Branch, trunk, shortSHA(c.From), shortSHA(c.To))
+		return catchUpForge, "", "", ""
+	}
+	return s.localCatchUpVerify(ctx, d, trunk, gate, c, "the merge was undone and nothing was pushed")
+}
+
+// localCatchUpVerify runs gate on the caught-up tree in the item's worktree
+// and, where it fails, on the trunk alone to say whose failure it is. undone
+// is what the park reasons say became of the merge: undone before a push, or
+// left pushed when the forge was meant to judge it and nothing ran.
+func (s *session) localCatchUpVerify(ctx context.Context, d *DriveItem, trunk, gate string, c *CatchUp, undone string) (result, out, park, reason string) {
 	fmt.Fprintf(errOut, "  · %s: running its verify command on %s merged with %s (%s..%s): %s\n",
 		d.ID, d.Branch, trunk, shortSHA(c.From), shortSHA(c.To), gate)
 	code, out, err := s.runItemVerify(ctx, d.ID, s.workDir(), gate)
-	interrupted := "interrupted while the verify command ran on " + d.Branch + " merged with " + trunk + "; the merge was undone and nothing was pushed"
+	interrupted := "interrupted while the verify command ran on " + d.Branch + " merged with " + trunk + "; " + undone
 	switch {
 	case ctx.Err() != nil:
 		return catchUpUnrunnable, out, "interrupted", interrupted
@@ -5140,8 +5178,8 @@ func (s *session) verifyCatchUp(ctx context.Context, it backlog.Item, d *DriveIt
 			"the verify command failed on the updated tree and " + trunk + " alone could not be checked to say whose failure it is: " + err.Error()
 	case !passed:
 		return catchUpTrunkRed, out, parkTrunkRed, fmt.Sprintf(
-			"%s at %s fails the item's verify command on its own, so no branch can fix it; the merge was undone and nothing was pushed:\n%s",
-			trunk, shortSHA(c.To), lastLines(trunkOut, verifyTail))
+			"%s at %s fails the item's verify command on its own, so no branch can fix it; %s:\n%s",
+			trunk, shortSHA(c.To), undone, lastLines(trunkOut, verifyTail))
 	}
 	return catchUpFailed, out, "", ""
 }
@@ -5268,6 +5306,44 @@ func (s *session) routeCatchUp(it backlog.Item, d *DriveItem, park func(cause, w
 	return DriveItem{}, false
 }
 
+// judgeForgeCatchUp reads the settled checks of a head a forge catch-up
+// pushed as the verify command's answer on it. A code failure goes back to the
+// branch here, at every call site, because the merge gate would read it as any
+// red check: after the pull request opens a refusal parks with nothing sent
+// back, and a gate that reads no checks would pass it. A head no workflow ran
+// on gets the local verify command after all, since nothing else will ever
+// have checked the merged tree. A trunk failure parked in settleChecks before
+// this runs, and a green head carries on to the gate.
+func (s *session) judgeForgeCatchUp(ctx context.Context, it backlog.Item, d *DriveItem, park func(cause, why string) DriveItem,
+	trunk, head string, checks *settled,
+) (DriveItem, bool) {
+	if d.forgeHead == "" || d.forgeHead != head || d.CatchUp == nil {
+		return DriveItem{}, false
+	}
+	d.forgeHead = ""
+	row := d.CatchUp
+	switch {
+	case len(checks.code) > 0:
+		row.Verify = catchUpFailed
+		if err := s.requestChangesFromVerify(it, ledger.ChangesVerify, s.forgeCatchUpHeader(trunk, row), "", checks.code...); err != nil {
+			return park(parkGateRefused, "the forge's checks failed on "+d.Branch+" merged with "+trunk+
+				" and the finding could not be written back: "+err.Error()), true
+		}
+		d.Reason = codeReason(checks.code[0]) + " on " + d.Branch + " merged with " + trunk + "@" + shortSHA(row.To) + "; sent back"
+		d.setDetail(parkDetail{Detail: ledger.ClassCode, Evidence: codeEvidence(checks.code)})
+		return s.sendBackOrPark(it, d), true
+	case checks.none != "":
+		fmt.Fprintf(errOut, "  · %s: %s, so the forge never judged the catch-up; running the verify command on it here\n", d.ID, checks.none)
+		gate := prompts.SelectVerify(s.cfg.Verify, it.Meta)
+		var out string
+		var p, why string
+		row.Verify, out, p, why = s.localCatchUpVerify(ctx, d, trunk, gate, row, "the merge was already pushed")
+		c := caughtUp{row: row, out: out}
+		return s.routeCatchUp(it, d, park, c, p, why, trunk)
+	}
+	return DriveItem{}, false
+}
+
 // requestChangesCatchUp sends a caught-up branch back with the gate's output, headed by
 // what the trunk brought in. Like a gate's exit 1, it is recorded as verify's
 // send-back rather than a review round.
@@ -5334,6 +5410,20 @@ const catchUpCap = 20
 // the trunk alone passes, so the next run looks at the meeting of the two
 // rather than at its own diff in isolation.
 func (s *session) catchUpHeader(trunk string, c *CatchUp) string {
+	return s.catchUpOpening(trunk, c) + fmt.Sprintf("\n%s at %s passes the same verify command on its own, so the failure comes from the two meeting. "+
+		"The verify command's output on the merged tree:", trunk, shortSHA(c.To))
+}
+
+// forgeCatchUpHeader is catchUpHeader for a merged head the forge's checks
+// judged: the trunk's own latest completed run did not fail them.
+func (s *session) forgeCatchUpHeader(trunk string, c *CatchUp) string {
+	return s.catchUpOpening(trunk, c) + fmt.Sprintf("\nThe forge's checks failed on the merged head, and %s's latest completed run "+
+		"does not fail them, so the failure comes from the two meeting.", trunk)
+}
+
+// catchUpOpening is what the trunk brought in, the part every catch-up
+// request opens with.
+func (s *session) catchUpOpening(trunk string, c *CatchUp) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "drover drive merged origin/%s (%s..%s) into this branch", trunk, shortSHA(c.From), shortSHA(c.To))
 	lines, err := gitNames(s.cfg.Root, "log", "-z", "--format=%h %s", c.From+".."+c.To)
@@ -5350,8 +5440,6 @@ func (s *session) catchUpHeader(trunk string, c *CatchUp) string {
 			b.WriteString("- " + l + "\n")
 		}
 	}
-	fmt.Fprintf(&b, "\n%s at %s passes the same verify command on its own, so the failure comes from the two meeting. "+
-		"The verify command's output on the merged tree:", trunk, shortSHA(c.To))
 	return b.String()
 }
 
@@ -5477,7 +5565,10 @@ func (s *session) requestChangesFromVerify(it backlog.Item, source, header, out 
 		return err
 	}
 	defer func() { _ = os.Remove(f.Name()) }()
-	body := header + "\n\n```\n" + strings.TrimSpace(out) + "\n```\n"
+	body := header + "\n"
+	if strings.TrimSpace(out) != "" {
+		body += "\n```\n" + strings.TrimSpace(out) + "\n```\n"
+	}
 	for _, j := range failed {
 		body += "\n" + j.run.Name + " failed"
 		if u := checkURL(j.run); u != "" {
@@ -5648,6 +5739,9 @@ func (s *session) catchUpForGate(ctx context.Context, it backlog.Item, d *DriveI
 			d.stop = checks.stop
 		}
 		r := park(checks.park, checks.reason)
+		return &r
+	}
+	if r, stop := s.judgeForgeCatchUp(ctx, it, d, park, trunk, head, checks); stop {
 		return &r
 	}
 	return nil

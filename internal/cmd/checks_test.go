@@ -1016,3 +1016,147 @@ func TestMergeDetailNamesPendingChecks(t *testing.T) {
 		t.Errorf("detail %+v for a conflict, want none", got)
 	}
 }
+
+// catchUpByForge sets [drive] catch_up_verify = "forge" in the fixture's
+// config, inside the [drive] table it already declares.
+func catchUpByForge(t *testing.T) {
+	t.Helper()
+	cfg := read(t, config.FileName)
+	if !strings.Contains(cfg, "[drive]\n") {
+		t.Fatalf("the fixture's config declares no [drive] table:\n%s", cfg)
+	}
+	write(t, config.FileName, strings.Replace(cfg, "[drive]\n", "[drive]\ncatch_up_verify = \"forge\"\n", 1))
+}
+
+// Under catch_up_verify = "forge" a clean catch-up is pushed without the
+// verify command, the log line says the forge judges it, and green checks on
+// the merged head let it merge.
+func TestAForgeCatchUpPushesWithoutTheVerifyCommand(t *testing.T) {
+	isolate(t)
+	ghLog := mergeProject(t)
+	dir, remote := forge(t, ghLog)
+	catchUpByForge(t)
+	moveTrunk(t, remote, "elsewhere.txt", "theirs")
+
+	var rows []DriveItem
+	stderr := captureErr(t, func() { rows = driveAll(t) })
+	got := rows[0]
+	if got.Outcome != outcomeMergedByGate || !got.Merged {
+		t.Fatalf("item 1 is %q/%q (%s), want merged by the merge gate", got.Outcome, got.Park, got.Reason)
+	}
+	if got.CatchUp == nil || got.CatchUp.Verify != catchUpForge {
+		t.Errorf("update_branch = %+v, want verify %q", got.CatchUp, catchUpForge)
+	}
+	if runs := checkLog(t, dir); len(runs) != 0 {
+		t.Errorf("the verify command ran %d times, want none: %+v", len(runs), runs)
+	}
+	if !strings.Contains(stderr, "the forge's checks will judge the merged head") {
+		t.Errorf("stderr does not say the forge judges the catch-up:\n%s", stderr)
+	}
+}
+
+// A check red on the merged head that the trunk's latest completed run does
+// not fail goes back to the branch with the lines failure_patterns picks out
+// of its job log, before the merge gate is asked anything.
+func TestAForgeCatchUpRedOnTheMergedHeadGoesBackToTheBranch(t *testing.T) {
+	logPath, err := filepath.Abs("testdata/f14-revive-ae30c3c.log")
+	if err != nil {
+		t.Fatal(err)
+	}
+	checksForge(t, "joblog")
+	parkGateRefusals(t)
+	t.Setenv("DROVER_TEST_CHECKS_LOG", logPath)
+	dir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	catchUpByForge(t)
+	moveTrunk(t, git(t, dir, "remote", "get-url", "origin"), "elsewhere.txt", "theirs")
+	const line = "internal/cmd/notify.go:28:16: var-declaration: should omit type http.RoundTripper from declaration of var ntfyTransport; it will be inferred from the right-hand side (revive)"
+
+	got := driveAll(t)[0]
+	if got.Park != parkGateRefused || got.PR != 0 || got.Merged {
+		t.Fatalf("item 1 is %q pr=%d merged=%v (%s), want %q with no pull request", got.Park, got.PR, got.Merged, got.Reason, parkGateRefused)
+	}
+	if got.CatchUp == nil || got.CatchUp.Verify != catchUpFailed {
+		t.Errorf("update_branch = %+v, want verify %q", got.CatchUp, catchUpFailed)
+	}
+	if !strings.HasPrefix(got.Reason, "build failed: "+line) {
+		t.Errorf("reason = %q, want the failing check and its first log line", got.Reason)
+	}
+	if runs := checkLog(t, dir); len(runs) != 0 {
+		t.Errorf("the verify command ran %d times, want none: %+v", len(runs), runs)
+	}
+	if n := len(gateLog(t, dir)); n != 0 {
+		t.Errorf("[drive] merge_gate ran %d times, want none: the catch-up's own checks sent it back", n)
+	}
+	body := read(t, filepath.Join(dir, "work", "01-first.md"))
+	for _, want := range []string{
+		"The forge's checks failed on the merged head",
+		"build failed",
+		line,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the request for changes does not carry %q:\n%s", want, body)
+		}
+	}
+}
+
+// A check the trunk's latest completed run fails too parks trunk_red and stops
+// the drive, sending nothing back, as it does without a forge catch-up.
+func TestAForgeCatchUpRedOnTheTrunkParksTrunkRed(t *testing.T) {
+	checksForge(t, "trunk")
+	dir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	catchUpByForge(t)
+	moveTrunk(t, git(t, dir, "remote", "get-url", "origin"), "elsewhere.txt", "theirs")
+	before := ledgerCounts(t).ChangesRequested
+
+	rows, err := driveRows(t)
+	if !errors.Is(err, errTrunkRed) {
+		t.Fatalf("drive ended on %v, want %v", err, errTrunkRed)
+	}
+	if got := rows[0]; got.Park != parkTrunkRed {
+		t.Errorf("item 1 is %q (%s), want %q", got.Park, got.Reason, parkTrunkRed)
+	}
+	if n := ledgerCounts(t).ChangesRequested; n != before {
+		t.Errorf("changes rows went from %d to %d, want none sent back over a red trunk", before, n)
+	}
+	if runs := checkLog(t, dir); len(runs) != 0 {
+		t.Errorf("the verify command ran %d times, want none: %+v", len(runs), runs)
+	}
+}
+
+// A merged head no workflow runs on was judged by nothing, so the verify
+// command runs on it after all: a failure the trunk alone passes goes back to
+// the branch as a local catch-up's would.
+func TestAForgeCatchUpNoCheckRanOnFallsBackToTheVerifyCommand(t *testing.T) {
+	checksForge(t, "none")
+	parkGateRefusals(t)
+	dir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	catchUpByForge(t)
+	write(t, config.FileName, read(t, config.FileName)+"\n[forge]\nchecks_wait = \"20ms\"\n")
+	moveTrunk(t, git(t, dir, "remote", "get-url", "origin"), "a.txt", "a")
+	t.Setenv("DROVER_TEST_CHECK_REFUSE", "a.txt implemented.txt")
+
+	var rows []DriveItem
+	stderr := captureErr(t, func() { rows = driveAll(t) })
+	got := rows[0]
+	if got.Park != parkGateRefused || got.CatchUp == nil || got.CatchUp.Verify != catchUpFailed {
+		t.Fatalf("item 1 is %q update_branch=%+v (%s), want %q with verify %q", got.Park, got.CatchUp, got.Reason, parkGateRefused, catchUpFailed)
+	}
+	if runs := checkLog(t, dir); len(runs) != 2 {
+		t.Errorf("the verify command ran %d times, want 2 (the merged tree, then the trunk alone): %+v", len(runs), runs)
+	}
+	if !strings.Contains(stderr, "the forge never judged the catch-up") {
+		t.Errorf("stderr does not say why the verify command ran:\n%s", stderr)
+	}
+	if !strings.Contains(read(t, filepath.Join(dir, "work", "01-first.md")), "check: a.txt implemented.txt cannot all exist") {
+		t.Errorf("the request for changes does not carry the verify command's output")
+	}
+}

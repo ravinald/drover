@@ -435,6 +435,7 @@ drover hands the selected verify command to the implementing session through the
 It runs the same command the item's run was told to pass, as `sh -c` in the item's worktree with `DROVER_ROOT` set, before the merge is pushed.
 When it fails there, drive runs it once more on the trunk alone to decide whether the branch or the trunk is at fault.
 A verify command that cannot run twice per item in reasonable time makes every moved trunk cost that much more.
+Where the verify command is CI, [`[drive] catch_up_verify = "forge"`](#drive) skips that local run and lets the pushed head's checks judge the merge instead.
 See [Keeping each branch level with the trunk](lifecycle.md#keeping-each-branch-level-with-the-trunk).
 
 **The verify command and CI should check the same things.**
@@ -813,13 +814,14 @@ Raising the number is the other way out, and the one to prefer when you find you
 
 ## `[drive]`
 
-| Key               | Meaning                                                                                                                                                         |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `merge_gate`      | The project's go/no-go for `drover drive`, as an argv array.                                                                                                    |
-| `protected_paths` | Globs a merge refuses to carry. Empty means the built-in set.                                                                                                   |
-| `worktree_links`  | Paths `drive` symlinks into each item's worktree from your checkout, beyond the record directories it links unasked.                                            |
-| `worktree_setup`  | An argv `drive` runs in each new worktree before the first session, such as `["npm", "ci", "--prefix", "web"]`.                                                 |
-| `max_load`        | The 1-minute load average above which `drive` holds dispatch while [`[supervise] host_load_admission`](#supervise) is `auto`. Unset means the host's CPU count. |
+| Key               | Meaning                                                                                                                                                            |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `merge_gate`      | The project's go/no-go for `drover drive`, as an argv array.                                                                                                       |
+| `protected_paths` | Globs a merge refuses to carry. Empty means the built-in set.                                                                                                      |
+| `worktree_links`  | Paths `drive` symlinks into each item's worktree from your checkout, beyond the record directories it links unasked.                                               |
+| `worktree_setup`  | An argv `drive` runs in each new worktree before the first session, such as `["npm", "ci", "--prefix", "web"]`.                                                    |
+| `max_load`        | The 1-minute load average above which `drive` holds dispatch while [`[supervise] host_load_admission`](#supervise) is `auto`. Unset means the host's CPU count.    |
+| `catch_up_verify` | What judges the tree a branch update produces: `local` (the default) runs the item's verify command on it before the push; `forge` pushes it and reads its checks. |
 
 `drover drive` walks the ready queue unattended: implement, review, remediate until the review stops sending work back, then ask the merge gate and merge what it passes.
 The first two keys here are about the last step, and `merge_gate` is not optional: running `drive` is the operator saying the code may merge, so a project that declares no merge gate is refused before the first launch.
@@ -886,6 +888,19 @@ The replacement file is ignored as the link was, so it never reaches the branch.
 Other tools a session runs still write through the link, so keep a file a session has to edit out of `worktree_links`.
 
 `worktree_setup` runs once, when the worktree is created, and a non-zero exit parks that item with the output and leaves the queue running.
+
+`catch_up_verify` decides who checks a branch update, the merge of origin's trunk into an item's branch described in [Keeping each branch level with the trunk](lifecycle.md#keeping-each-branch-level-with-the-trunk).
+Under `local`, drive runs the item's verify command on the merged tree before pushing it, and then the forge runs CI on the pushed head, so a project whose verify command is its CI pays for the suite twice per update.
+Under `forge`, a branch update with no conflict and no [`[numbered_files]`](#numbered_files) clash is pushed without the verify command, and stderr says the forge's checks will judge the merged head.
+drive then reads that head's checks as it reads any head's ([`[forge]`](#forge)), with one difference: a red check the trunk's latest completed run does not share goes back to the branch at once, carrying the lines `[forge] failure_patterns` picks out of its job log, as a failed local run would, instead of waiting on the merge gate's answer.
+A red check the trunk shares parks `trunk_red` and stops the drive, as it does under `local`.
+A merged head no workflow ran on within `[forge] checks_wait` gets the verify command after all, since otherwise nothing ever checked the merged tree; there the merge is already pushed, so a trunk that fails alone parks `trunk_red` with the merge left on the branch.
+
+Choose `forge` only where the verify command and CI run the same checks, the first setup under [`[verify]`](#verify).
+In a project whose verify command is a subset of CI, or a superset, or that has no CI, `forge` drops whatever only one side checked.
+It also changes when a broken merge becomes visible: the merge is on the pull request before anyone knows it fails, and the failure lines come from the job log rather than from a run the implementing session can repeat as-is.
+`catch_up_verify` is per-project: a per-user config that sets it is refused, and so is `forge` with `[git] enabled = false`, where drive pushes nothing for the forge to check.
+`drover drive --update-branches` under `forge` pushes each update and leaves its checks to the pull request and the merge gate.
 
 `merge_gate` and `worktree_setup` are executed, like [`[runners]`](#runners) and `[git] merge_check`.
 A [`[verify]`](#verify) command mostly is not: it renders into the prompt as text and the agent reading it runs it, and drover runs it itself only in `drive`, after a branch update.
