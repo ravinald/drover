@@ -598,6 +598,11 @@ func (s *session) enqueue(ids []string, label string) (enqueued, error) {
 		case !drivable(state, true):
 			c.why = "not ready: it is " + state
 		}
+		if c.why == "" {
+			if err := s.takenBy(it); err != nil {
+				c.why = err.Error()
+			}
+		}
 		list = append(list, c)
 	}
 
@@ -667,6 +672,9 @@ func (s *session) enqueue(ids []string, label string) (enqueued, error) {
 		res.pid = l.PID
 		for _, id := range res.ready {
 			res.queued = append(res.queued, idPosition{id, slices.Index(l.Queue, id) + 1})
+			if it, err := s.item(id); err == nil {
+				s.assignIssue(it)
+			}
 		}
 		return res, nil
 	}
