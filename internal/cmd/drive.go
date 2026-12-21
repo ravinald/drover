@@ -833,6 +833,11 @@ a dep nothing queued ahead of it will run) is refused, the rest are queued, and
 the exit is 3 if any id was refused. A drive that has stopped dispatching
 takes no more ids.
 
+With [github] assignee set, every item a drive queues has its issue assigned
+to that login when it is queued, not when its turn comes, and an item whose
+issue someone else is assigned to is refused naming the owner: the rest of
+the queue runs and the exit is 3.
+
 --pause tells the drive running in this checkout to dispatch nothing more and
 hold each running item at its next stage boundary, parking nothing; the drive
 and its lease stay up. --resume reloads .drover.toml, the prompt and review
@@ -1493,6 +1498,24 @@ func (s *session) drive(ctx context.Context, ids []string, reviewer string, dead
 		fmt.Fprintln(errOut, "queue empty")
 		return nil
 	}
+	var taken []string
+	items = slices.DeleteFunc(items, func(it backlog.Item) bool {
+		if err := s.takenBy(it); err != nil {
+			taken = append(taken, it.ID.Bare()+": "+err.Error())
+			fmt.Fprintf(errOut, "· refused %s: %v\n", it.ID.Bare(), err)
+			return true
+		}
+		return false
+	})
+	refuseTaken := func(err error) error {
+		if err != nil || len(taken) == 0 {
+			return err
+		}
+		return Refusal{fmt.Errorf("refused %d of the queue, owned by someone else:\n  %s", len(taken), strings.Join(taken, "\n  "))}
+	}
+	if len(items) == 0 {
+		return refuseTaken(nil)
+	}
 	if err := s.startDrive(items); err != nil {
 		return err
 	}
@@ -1504,6 +1527,9 @@ func (s *session) drive(ctx context.Context, ids []string, reviewer string, dead
 		started.Deadline = deadline.Format(time.RFC3339)
 	}
 	events.emit(started)
+	for _, it := range items {
+		s.assignIssue(it)
+	}
 	s.driveHeader(errOut, items, reviewer, deadline)
 	s.checkTreeLinks(errOut, items, false)
 
@@ -1511,7 +1537,7 @@ func (s *session) drive(ctx context.Context, ids []string, reviewer string, dead
 	for _, it := range items {
 		pending = append(pending, newQueued(it, named))
 	}
-	return s.driveQueued(ctx, pending, reviewer, deadline, 0, s.newFindingWatch(), nil, nil)
+	return refuseTaken(s.driveQueued(ctx, pending, reviewer, deadline, 0, s.newFindingWatch(), nil, nil))
 }
 
 // finished is one item's account and the slot it ran in, sent back to the
@@ -1612,8 +1638,13 @@ func (s *session) driveQueued(ctx context.Context, pending []queued, reviewer st
 		}
 		if driveFollow && d.Finished && stop == nil {
 			for _, next := range s.unblockedBy(d.ID, seen) {
+				if err := s.takenBy(next); err != nil {
+					fmt.Fprintf(errOut, "· --follow: %s finished and %s is ready, but not appended: %v\n", d.ID, next.ID.Bare(), err)
+					continue
+				}
 				fmt.Fprintf(errOut, "· --follow: %s finished, so %s is ready; appended\n", d.ID, next.ID.Bare())
 				pending = append(pending, newQueued(next, false))
+				s.assignIssue(next)
 			}
 		}
 		if driveJSON {

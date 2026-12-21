@@ -1107,6 +1107,7 @@ func mergeProject(t *testing.T) string {
 		"  'pr create') echo 'https://example.invalid/o/r/pull/7' ;;\n"+
 		"  'pr merge')  [ -n \"${DROVER_TEST_GH_QUEUES:-}\" ] || : > \"$DROVER_TEST_GH_LOG.merged\" ;;\n"+
 		"  'pr '*)      : ;;\n"+
+		"  'issue view') if [ \"$3\" = \"${DROVER_TEST_GH_TAKEN:-}\" ]; then echo '{\"assignees\":[{\"login\":\"someone\"}]}'; else echo '{\"assignees\":[]}'; fi ;;\n"+
 		"  'api '*/check-runs*) echo '{\"total_count\":1,\"check_runs\":[{\"id\":1,\"name\":\"ci\",\"status\":\"completed\",\"conclusion\":\"success\"}]}' ;;\n"+
 		"  *)           echo '[]' ;;\n"+
 		"esac\n")
@@ -7181,6 +7182,184 @@ func TestAnEnqueueToARunningDriveIsDispatchedAfterWhatIsAhead(t *testing.T) {
 	}
 	if eventIndex(r.evs, evDispatched, "3") >= 0 {
 		t.Error("the refused id 3 was dispatched")
+	}
+}
+
+// assignOnQueueFixture is enqueueFixture with [github] assignee set and an
+// issue on every item, so each item's assignment is a gh call of its own.
+func assignOnQueueFixture(t *testing.T) string {
+	t.Helper()
+	enqueueFixture(t)
+	ghLog := os.Getenv("DROVER_TEST_GH_LOG")
+	conf := readFile(t, ".drover.toml")
+	if strings.Contains(conf, "[github]\n") {
+		conf = strings.Replace(conf, "[github]\n", "[github]\nassignee = \"ravinald\"\n", 1)
+	} else {
+		conf += "\n[github]\nassignee = \"ravinald\"\n"
+	}
+	conf = strings.Replace(conf, `optional = [`, `optional = ["issue", `, 1)
+	writeFile(t, ".drover.toml", conf)
+	for _, f := range []string{"01-first.md", "02-second.md", "03-third.md", "04-fourth.md"} {
+		path := filepath.Join("work", f)
+		n := 40 + int(f[1]-'0')
+		write(t, path, strings.Replace(readFile(t, path), "\ndeps:", fmt.Sprintf("\nissue: %d\ndeps:", n), 1))
+	}
+	return ghLog
+}
+
+// waitRunning blocks until the drive in this checkout reports id running.
+func waitRunning(t *testing.T, s *session, id string) {
+	t.Helper()
+	path, err := s.leasePath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		if l, busy, _ := lease.Read(path); busy && l.Jobs > 0 && slices.Contains(l.Running, id) {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the drive never reported item %s running", id)
+		}
+	}
+}
+
+// A drive claims every item it queues on the forge before it dispatches any:
+// an item held behind a dependency is as taken as the one running, and left
+// unassigned it reads as free to anyone looking at the tracker meanwhile.
+func TestADriveAssignsEveryQueuedIssueBeforeItsTurn(t *testing.T) {
+	ghLog := assignOnQueueFixture(t)
+	gate := filepath.Join(t.TempDir(), "go")
+	t.Setenv("DROVER_TEST_IMPL_WAIT", gate)
+
+	ran := make(chan error, 1)
+	go func() {
+		_, _, err := driveEventsOf(t, "4", "3")
+		ran <- err
+	}()
+	s, err := open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitRunning(t, s, "4")
+	if got := callsTo(t, ghLog, "issue edit 43 --add-assignee ravinald"); len(got) == 0 {
+		t.Errorf("item 3 waits behind 4 unassigned while 4 runs: %q", ghCalls(t, ghLog))
+	}
+	write(t, gate, "")
+	if err := <-ran; err != nil {
+		t.Fatalf("drive: %v", err)
+	}
+}
+
+// An id appended to a running drive is claimed when the drive takes it, not
+// when its turn comes.
+func TestAnEnqueueAssignsTheIssueWhenTheDriveTakesIt(t *testing.T) {
+	ghLog := assignOnQueueFixture(t)
+	gate := filepath.Join(t.TempDir(), "go")
+	t.Setenv("DROVER_TEST_IMPL_WAIT", gate)
+	poll := enqueuePoll
+	enqueuePoll = 20 * time.Millisecond
+	t.Cleanup(func() { enqueuePoll = poll })
+
+	ran := make(chan error, 1)
+	go func() {
+		_, _, err := driveEventsOf(t, "1")
+		ran <- err
+	}()
+	s, err := open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitRunning(t, s, "1")
+	if got := callsTo(t, ghLog, "issue edit 42 --add-assignee"); len(got) != 0 {
+		t.Fatalf("item 2 was assigned before anything queued it: %q", got)
+	}
+	res, err := s.enqueue([]string{"2", "3"}, "")
+	if err != nil || len(res.queued) != 1 {
+		t.Fatalf("enqueue: %+v, %v", res, err)
+	}
+	if got := callsTo(t, ghLog, "issue edit 42 --add-assignee ravinald"); len(got) == 0 {
+		t.Errorf("item 2 was enqueued and not assigned: %q", ghCalls(t, ghLog))
+	}
+	if got := callsTo(t, ghLog, "issue edit 43 --add-assignee"); len(got) != 0 {
+		t.Errorf("item 3, which the enqueue refused, was assigned: %q", got)
+	}
+	write(t, gate, "")
+	if err := <-ran; err != nil {
+		t.Fatalf("drive: %v", err)
+	}
+}
+
+// An issue someone else is assigned to is their work. A drive refuses that
+// item before it publishes a queue, runs the rest, and exits 3 naming the
+// owner; it never adds itself beside them.
+func TestADriveRefusesAnItemSomeoneElseOwns(t *testing.T) {
+	ghLog := assignOnQueueFixture(t)
+	t.Setenv("DROVER_TEST_GH_TAKEN", "42")
+	evs, stderr, err := driveEventsOf(t, "1", "2")
+	if Code(err) != ExitRefused || !strings.Contains(fmt.Sprint(err), "#42 is assigned to someone") {
+		t.Errorf("drive 1 2 with #42 taken exited %d (%v), want %d naming the owner", Code(err), err, ExitRefused)
+	}
+	if !strings.Contains(stderr, "refused 2") {
+		t.Errorf("stderr does not say 2 was refused:\n%s", stderr)
+	}
+	if eventIndex(evs, evDispatched, "1") < 0 {
+		t.Errorf("item 1, which nobody owns, did not run: %+v", evs)
+	}
+	if eventIndex(evs, evDispatched, "2") >= 0 {
+		t.Error("item 2, owned by someone else, was dispatched")
+	}
+	if got := callsTo(t, ghLog, "issue edit 42 --add-assignee"); len(got) != 0 {
+		t.Errorf("drover assigned itself beside the owner of #42: %q", got)
+	}
+}
+
+// --enqueue refuses a taken id by its owner, as it refuses one not ready.
+func TestAnEnqueueRefusesAnItemSomeoneElseOwns(t *testing.T) {
+	ghLog := assignOnQueueFixture(t)
+	t.Setenv("DROVER_TEST_GH_TAKEN", "42")
+	gate := filepath.Join(t.TempDir(), "go")
+	t.Setenv("DROVER_TEST_IMPL_WAIT", gate)
+	ran := make(chan error, 1)
+	go func() {
+		_, _, err := driveEventsOf(t, "1")
+		ran <- err
+	}()
+	s, err := open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitRunning(t, s, "1")
+	res, err := s.enqueue([]string{"2"}, "")
+	if err != nil {
+		t.Fatalf("enqueue: %v", err)
+	}
+	if len(res.queued) != 0 || !strings.Contains(strings.Join(res.refused, "\n"), "2: issue #42 is assigned to someone") {
+		t.Errorf("enqueue of a taken item queued %+v and refused %q, want it refused naming the owner", res.queued, res.refused)
+	}
+	if got := callsTo(t, ghLog, "issue edit 42 --add-assignee"); len(got) != 0 {
+		t.Errorf("drover assigned itself beside the owner of #42: %q", got)
+	}
+	write(t, gate, "")
+	if err := <-ran; err != nil {
+		t.Fatalf("drive: %v", err)
+	}
+}
+
+// run refuses a taken item before it switches a branch or launches anything.
+func TestRunRefusesAnItemSomeoneElseOwns(t *testing.T) {
+	ghLog := assignOnQueueFixture(t)
+	t.Setenv("DROVER_TEST_GH_TAKEN", "42")
+	head := headBranch(t, ".")
+	err := execute(t, "run", "2", "--headless")
+	if Code(err) != ExitRefused || !strings.Contains(fmt.Sprint(err), "#42 is assigned to someone") {
+		t.Errorf("run 2 with #42 taken exited %d (%v), want %d naming the owner", Code(err), err, ExitRefused)
+	}
+	if got := headBranch(t, "."); got != head {
+		t.Errorf("a refused run switched the checkout from %s to %s", head, got)
+	}
+	if got := callsTo(t, ghLog, "issue edit 42"); len(got) != 0 {
+		t.Errorf("a refused run wrote to #42: %q", got)
 	}
 }
 

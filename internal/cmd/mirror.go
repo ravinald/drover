@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"regexp"
@@ -681,9 +682,14 @@ func (s *session) writeState(m mirrorIssue, id, state string) {
 	fmt.Fprintf(errOut, "  ✓ %s: %s\n", s.issueRefTo(os.Stderr, m.Number), what)
 }
 
-// assignIssue assigns the item's own issue to [github] assignee as work on it
-// starts, in every tracker mode: an issue intake brought in is worked on as much
-// as one drover opened. A failure warns and never stops the session.
+// assignIssue assigns the item's own issue to [github] assignee, in every
+// tracker mode: an issue intake brought in is worked on as much as one drover
+// opened. A drive calls it for every item it queues, dispatched or not, because
+// the issue is claimed from the moment a drive holds it: an item waiting
+// behind a dependency for hours looks free on the forge otherwise, and someone
+// starting it by hand meets the drive's branch at the merge. The implementing
+// session calls it again, which covers run and retries a call that failed. A
+// failure warns and never stops the drive or the session.
 func (s *session) assignIssue(it backlog.Item) {
 	n := issueOf(it)
 	if s.cfg.GitHub.Assignee == "" || n == 0 || s.handedOn(it) {
@@ -726,6 +732,26 @@ func (s *session) writeIssueStatus(m mirrorIssue, id, state string) {
 		return
 	}
 	fmt.Fprintf(errOut, "  ✓ %s: status %s\n", s.issueRefTo(os.Stderr, m.Number), want)
+}
+
+// takenBy is the refusal for an item whose issue someone other than [github]
+// assignee holds, nil when the issue is free, already ours, or the item has
+// none. A forge that will not answer is warned about and not refused over: an
+// unreachable tracker is not an owner, and stopping every drive on it would
+// make the forge's uptime the backlog's.
+func (s *session) takenBy(it backlog.Item) error {
+	n := issueOf(it)
+	if n == 0 || s.handedOn(it) {
+		return nil
+	}
+	err := gh.Claimable(s.labels(), n)
+	if _, taken := errors.AsType[gh.Taken](err); taken {
+		return err
+	}
+	if err != nil {
+		mirrorWarn("%s: %v; claiming it anyway", it.ID.Bare(), err)
+	}
+	return nil
 }
 
 // writeOpen closes or reopens the issue to match whether the item merged.
