@@ -130,10 +130,6 @@ func (c *Config) layerGlobal(path string) error {
 		return fmt.Errorf("%s: backlog.mirror publishes one project's item text, so it is per-project: "+
 			"set it in that project's %s, not here", path, FileName)
 	}
-	if md.IsDefined("github", "board") {
-		return fmt.Errorf("%s: github.board names one repository's board, so it is per-project: "+
-			"set it in that project's %s, not here", path, FileName)
-	}
 	if md.IsDefined("github", "mode") {
 		return fmt.Errorf("%s: github.mode decides whether one project's items open public issues, so it is per-project: "+
 			"set it in that project's %s, not here", path, FileName)

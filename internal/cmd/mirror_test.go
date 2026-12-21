@@ -36,9 +36,7 @@ func stubMirrorGH(t *testing.T, bin string, fail bool) (log string) {
 			"'issue view') cat \"$DROVER_TEST_GH_FIXTURES/view-$3.json\" ;;\n" +
 			"'issue list') cat \"$DROVER_TEST_GH_FIXTURES/list.json\" ;;\n" +
 			"'repo view') echo '{\"url\":\"https://github.com/o/r\"}' ;;\n" +
-			"'project view') echo '{\"id\":\"PVT_1\",\"title\":\"Roadmap\"}' ;;\n" +
-			"'project field-list') cat \"$DROVER_TEST_GH_FIXTURES/fields.json\" ;;\n" +
-			"'project item-add') echo '{\"id\":\"PVTI_9\"}' ;;\n" +
+			"'api graphql') case \"$*\" in *planningStatuses*) cat \"$DROVER_TEST_GH_FIXTURES/status.json\" ;; *) echo '{}' ;; esac ;;\n" +
 			"esac\nexit 0\n"
 	}
 	stub(t, filepath.Join(bin, "gh"), script)
@@ -700,82 +698,90 @@ func TestImplementingAssignsTheItemsIssue(t *testing.T) {
 	}
 }
 
-// boardFields is a board whose Status offers what GitHub gives a new board plus
-// Draft and In review, each option id spelling its name so a call names which.
-const boardFields = `{"fields":[{"id":"F_title","name":"Title"},` +
-	`{"id":"F_status","name":"Status","options":[` +
-	`{"id":"o_todo","name":"Todo"},{"id":"o_draft","name":"Draft"},{"id":"o_prog","name":"In progress"},` +
-	`{"id":"o_review","name":"In review"},{"id":"o_done","name":"Done"}]}]}`
+// statusFixture is what the status query answers: a repository offering
+// GitHub's default statuses, with the issue holding current ("" for none).
+func statusFixture(current string) string {
+	status := "null"
+	if current != "" {
+		status = `{"name":"` + current + `"}`
+	}
+	return `{"data":{"repository":{"planningStatuses":{"nodes":[` +
+		`{"id":"IS_draft","name":"Draft"},{"id":"IS_todo","name":"Todo"},{"id":"IS_prog","name":"In progress"},` +
+		`{"id":"IS_review","name":"In review"},{"id":"IS_done","name":"Done"}]},` +
+		`"issue":{"id":"I_40","status":` + status + `}}}}`
+}
 
-// boardProject is mirrorProject on board o/5, with extra appended to its
-// config, and B2's issue #40 a mirror member whose board status is have ("" for
-// not on the board).
-func boardProject(t *testing.T, extra, have string) (dir, log string) {
+// statusProject is mirrorProject with [github] issue_status on and extra
+// appended, B2's issue #40 an open mirror member holding current.
+func statusProject(t *testing.T, extra, state, current string) (dir, log string) {
 	t.Helper()
 	dir = mirrorProject(t)
 	conf := filepath.Join(dir, ".drover.toml")
-	writeFile(t, conf, readFile(t, conf)+"\n[github]\nboard = \"o/5\"\n"+extra)
+	writeFile(t, conf, readFile(t, conf)+"\n[github]\nissue_status = true\n"+extra)
 	bin := ghPATH(t)
 	log = stubMirrorGH(t, bin, false)
-	writeFile(t, filepath.Join(bin, "fields.json"), boardFields)
-	items := "[]"
-	if have != "" {
-		items = `[{"title":"Roadmap","status":{"name":"` + have + `"}}]`
-	}
+	writeFile(t, filepath.Join(bin, "status.json"), statusFixture(current))
 	writeFile(t, filepath.Join(bin, "view-40.json"),
-		`{"number":40,"title":"Dep with an issue","state":"OPEN","body":"","labels":[{"name":"drover"}],"projectItems":`+items+`}`)
-	boards.Clear()
-	t.Cleanup(boards.Clear)
+		`{"number":40,"title":"Dep with an issue","state":"`+state+`","body":"","labels":[{"name":"drover"}]}`)
 	return dir, log
 }
 
-// A state change sets the issue's status on [github] board, adding it to the
-// board by URL, with the option the state maps to by default.
-func TestAStateChangeSetsTheBoardStatus(t *testing.T) {
-	dir, log := boardProject(t, "", "")
+func setStatusCalls(t *testing.T, log string) []string {
+	t.Helper()
+	var out []string
+	for _, c := range callsTo(t, log, "api graphql") {
+		if strings.Contains(c, "setIssueStatus") {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// A state change sets the issue's native status to what the state maps to.
+func TestAStateChangeSetsTheIssueStatus(t *testing.T) {
+	dir, log := statusProject(t, "", "OPEN", "Todo")
 	s := openIn(t, dir)
 	s.mirrorState(mustItem(t, s, "B2"), stateRunning)
-
-	add := callsTo(t, log, "project item-add 5 --owner o --url https://github.com/o/r/issues/40")
-	edit := callsTo(t, log, "project item-edit --id PVTI_9 --project-id PVT_1 --field-id F_status --single-select-option-id o_prog")
-	if len(add) != 1 || len(edit) != 1 {
-		t.Errorf("a running item set no In progress on the board: %q", ghCalls(t, log))
-	}
-	if views := callsTo(t, log, "issue view 40"); len(views) == 0 || !strings.Contains(views[0], "projectItems") {
-		t.Errorf("the issue read did not ask for its board status: %q", views)
+	got := setStatusCalls(t, log)
+	if len(got) != 1 || !strings.Contains(got[0], "issue=I_40") || !strings.Contains(got[0], "status=IS_prog") {
+		t.Errorf("a running item did not move #40 to In progress: %q", ghCalls(t, log))
 	}
 }
 
-// A board already showing the state costs no write, and a board_status map
-// moves a role onto the option the project named.
-func TestTheBoardIsWrittenOnlyOnAChange(t *testing.T) {
-	t.Run("already there", func(t *testing.T) {
-		dir, log := boardProject(t, "", "In review")
-		s := openIn(t, dir)
-		s.mirrorState(mustItem(t, s, "B2"), stateRan)
-		if got := callsTo(t, log, "project item-"); len(got) != 0 {
-			t.Errorf("an issue already In review was written again: %q", got)
-		}
-	})
-	t.Run("mapped", func(t *testing.T) {
-		dir, log := boardProject(t, "[github.board_status]\nready = \"Draft\"\n", "Todo")
-		s := openIn(t, dir)
-		s.mirrorState(mustItem(t, s, "B2"), stateReady)
-		if got := callsTo(t, log, "project item-edit --id PVTI_9 --project-id PVT_1 --field-id F_status --single-select-option-id o_draft"); len(got) != 1 {
-			t.Errorf("ready mapped to Draft did not set Draft: %q", ghCalls(t, log))
-		}
-	})
+// A status the issue already holds costs no mutation, a mapped role moves to
+// the project's own name, and a closed issue is never written, because every
+// status a state maps to would reopen it.
+func TestTheIssueStatusIsWrittenOnlyOnAChange(t *testing.T) {
+	for _, c := range []struct {
+		name, extra, state, current, st, want string
+	}{
+		{name: "already there", state: "OPEN", current: "In review", st: stateRan},
+		{name: "mapped", extra: "issue_status_names = { ready = \"Draft\" }\n", state: "OPEN", current: "Todo", st: stateReady, want: "status=IS_draft"},
+		{name: "closed", state: "CLOSED", current: "Done", st: stateRunning},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dir, log := statusProject(t, c.extra, c.state, c.current)
+			s := openIn(t, dir)
+			s.mirrorState(mustItem(t, s, "B2"), c.st)
+			got := setStatusCalls(t, log)
+			switch {
+			case c.want == "" && len(got) != 0:
+				t.Errorf("wrote a status it should not have: %q", got)
+			case c.want != "" && (len(got) != 1 || !strings.Contains(got[0], c.want)):
+				t.Errorf("status writes %q, want one carrying %s", got, c.want)
+			}
+		})
+	}
 }
 
-// With state_labels written as none, the board is the only state on the forge:
-// the status is set and no state label is added.
-func TestABoardAloneCarriesTheStateWithLabelsOff(t *testing.T) {
+// With every state label off, the status is the only state on the forge.
+func TestTheIssueStatusAloneCarriesTheStateWithLabelsOff(t *testing.T) {
 	off := "state_labels = { draft = \"\", ready = \"\", blocked = \"\", in-progress = \"\", implemented = \"\", merged = \"\", deferred = \"\" }\n"
-	dir, log := boardProject(t, off, "")
+	dir, log := statusProject(t, off, "OPEN", "Todo")
 	s := openIn(t, dir)
 	s.mirrorState(mustItem(t, s, "B2"), stateRunning)
-	if got := callsTo(t, log, "project item-edit"); len(got) != 1 {
-		t.Errorf("no board status with labels off: %q", ghCalls(t, log))
+	if got := setStatusCalls(t, log); len(got) != 1 {
+		t.Errorf("no status written with labels off: %q", ghCalls(t, log))
 	}
 	for _, c := range callsTo(t, log, "issue edit 40") {
 		if strings.Contains(c, "--add-label") {
@@ -784,12 +790,12 @@ func TestABoardAloneCarriesTheStateWithLabelsOff(t *testing.T) {
 	}
 }
 
-// check reports a state mapped to an option the board does not offer, naming
-// what it does offer, before a drive meets it as one warning per write.
-func TestCheckReportsABoardOptionThatDoesNotExist(t *testing.T) {
-	dir, _ := boardProject(t, "[github.board_status]\nmerged = \"Shipped\"\n", "")
-	got := findings(openIn(t, dir).checkReport(), "BOARD STATUS")
+// check reports a state mapped to a status the repository does not offer,
+// naming what it does offer.
+func TestCheckReportsAnIssueStatusTheRepositoryLacks(t *testing.T) {
+	dir, _ := statusProject(t, "issue_status_names = { merged = \"Shipped\" }\n", "OPEN", "")
+	got := findings(openIn(t, dir).checkReport(), "ISSUE STATUS")
 	if len(got) != 1 || !strings.Contains(got[0].Message, `"Shipped"`) || !strings.Contains(got[0].Message, "In review") {
-		t.Errorf("BOARD STATUS = %+v, want one naming Shipped and the options offered", got)
+		t.Errorf("ISSUE STATUS = %+v, want one naming Shipped and the statuses offered", got)
 	}
 }

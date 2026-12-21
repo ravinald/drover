@@ -72,10 +72,6 @@ type Labels struct {
 	Repo string
 	// Assignee is the login Assign names; empty makes Assign a no-op.
 	Assignee string
-	// Boards makes ViewLinked read which boards the issue is on and its status
-	// on each, which needs project scope and so is asked for only when a board
-	// is configured.
-	Boards bool
 	// Guard is [github] text_guard: the argv Vet runs on each text before it
 	// is sent. Empty sends unchecked.
 	Guard []string
@@ -173,9 +169,6 @@ type Issue struct {
 	// BlockedBy is the issues GitHub records this one as blocked by. Only
 	// LoadMirror and ViewLinked ask for it; every other read leaves it empty.
 	BlockedBy []int
-	// Boards is the issue's status on each board it is on, by board title.
-	// Only ViewLinked under Labels.Boards asks for it; nil means not asked.
-	Boards map[string]string
 }
 
 // Index is a snapshot of the open register.
@@ -249,12 +242,6 @@ type rawIssue struct {
 	Labels []struct {
 		Name string `json:"name"`
 	} `json:"labels"`
-	ProjectItems []struct {
-		Title  string `json:"title"`
-		Status struct {
-			Name string `json:"name"`
-		} `json:"status"`
-	} `json:"projectItems"`
 	BlockedBy struct {
 		Nodes []struct {
 			Number int `json:"number"`
@@ -505,12 +492,6 @@ func (l Labels) issue(r rawIssue) Issue {
 	// Labels keeps every raw name whatever else it feeds: intake reads it to
 	// pick the id namespace, which no derived field carries.
 	is := Issue{Number: r.Number, Title: r.Title, Body: r.Body, State: r.State}
-	if r.ProjectItems != nil {
-		is.Boards = map[string]string{}
-		for _, p := range r.ProjectItems {
-			is.Boards[p.Title] = p.Status.Name
-		}
-	}
 	for _, n := range r.BlockedBy.Nodes {
 		is.BlockedBy = append(is.BlockedBy, n.Number)
 	}
@@ -583,11 +564,7 @@ func View(labels Labels, number int) (Issue, error) {
 // ViewLinked is View plus the blocked-by links, which cost GitHub a second
 // query and so are asked for only by the mirror that writes them.
 func ViewLinked(labels Labels, number int) (Issue, error) {
-	fields := issueFields + ",blockedBy"
-	if labels.Boards {
-		fields += ",projectItems"
-	}
-	return view(labels, number, fields)
+	return view(labels, number, issueFields+",blockedBy")
 }
 
 func view(labels Labels, number int, fields string) (Issue, error) {

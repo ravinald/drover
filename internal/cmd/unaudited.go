@@ -224,7 +224,6 @@ func (s *session) labels() gh.Labels {
 		Repo:          s.cfg.GitHub.Repo,
 		Assignee:      s.cfg.GitHub.Assignee,
 		Guard:         s.cfg.GitHub.TextGuard,
-		Boards:        s.cfg.GitHub.Board != "",
 	}
 }
 

@@ -13,7 +13,6 @@ import (
 	"runtime"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 
@@ -702,21 +701,17 @@ type GitHub struct {
 	// StateLabels is keyed by StateRoles, KindLabels by the kinds [ids]
 	// namespaces declares, SeverityLabels by rank word.
 	StateLabels map[string]string `toml:"state_labels"`
-	// Board is the GitHub Projects board whose status field drover keeps in
-	// step with each mirrored issue's state: "owner/number", or a bare number
-	// for a board the repository's owner holds. Empty writes no board. A board
-	// and the state labels are two records of one state, so a project with a
-	// board usually sets state_labels to "" and keeps the board alone.
-	Board string `toml:"board"`
-	// BoardField is the single-select field the state goes in. Empty is
-	// "Status", which is what GitHub names it on every new board.
-	BoardField string `toml:"board_field"`
-	// BoardStatus maps a state role to the field's option, "" to setting
-	// none; a role left out keeps the default, which follows the options a new
-	// board offers.
-	BoardStatus    map[string]string `toml:"board_status"`
-	KindLabels     map[string]string `toml:"kind_labels"`
-	SeverityLabels map[string]string `toml:"severity_labels"`
+	// IssueStatus keeps each mirrored issue's native status (the repository's
+	// planning statuses: Draft, Todo, In progress, In review) in step with the
+	// item's state. A status and the state labels are two records of one
+	// state, so a project that turns this on usually sets state_labels to ""
+	// and keeps the status alone.
+	IssueStatus bool `toml:"issue_status"`
+	// IssueStatusNames maps a state role to the repository's status, "" to
+	// setting none; a role left out keeps the default.
+	IssueStatusNames map[string]string `toml:"issue_status_names"`
+	KindLabels       map[string]string `toml:"kind_labels"`
+	SeverityLabels   map[string]string `toml:"severity_labels"`
 }
 
 // StateRoles are the item states an issue label can show, in workflow order.
@@ -744,46 +739,21 @@ func stateDefaults(synced bool) map[string]string {
 	return out
 }
 
-// boardOptionDefaults follows the options GitHub gives a new board's Status
-// field, plus Draft and In review, which most boards add. deferred sets none:
-// a shelved item is neither work to do nor work done, and a board has no
-// column that says so unless the project adds one.
-var boardOptionDefaults = map[string]string{
+// issueStatusDefaults follows the statuses GitHub gives a new repository.
+// merged and deferred set none: finish closes a merged item's issue and shelve
+// closes a deferred one as not planned, and GitHub moves a closed issue to the
+// status its close reason names, so a status written first would be undone.
+var issueStatusDefaults = map[string]string{
 	"draft": "Draft", "ready": "Todo", "blocked": "Todo", "in-progress": "In progress",
-	"implemented": "In review", "merged": "Done", "deferred": "",
+	"implemented": "In review", "merged": "", "deferred": "",
 }
 
-// BoardOption is the board option a state role sets, "" for none.
-func (c *Config) BoardOption(role string) string {
-	if v, ok := c.GitHub.BoardStatus[role]; ok {
+// IssueStatusName is the issue status a state role sets, "" for none.
+func (c *Config) IssueStatusName(role string) string {
+	if v, ok := c.GitHub.IssueStatusNames[role]; ok {
 		return v
 	}
-	return boardOptionDefaults[role]
-}
-
-// BoardField is the board field the state goes in.
-func (c *Config) BoardField() string {
-	if c.GitHub.BoardField != "" {
-		return c.GitHub.BoardField
-	}
-	return "Status"
-}
-
-// Board is [github] board resolved: the owner, empty when the repository's
-// owner holds it, and the board's number.
-func (c *Config) Board() (owner string, number int, ok bool) {
-	p := strings.TrimSpace(c.GitHub.Board)
-	if p == "" {
-		return "", 0, false
-	}
-	if i := strings.LastIndex(p, "/"); i >= 0 {
-		owner, p = p[:i], p[i+1:]
-	}
-	n, err := strconv.Atoi(p)
-	if err != nil || n <= 0 || strings.Contains(owner, "/") {
-		return "", 0, false
-	}
-	return owner, n, true
+	return issueStatusDefaults[role]
 }
 
 // LegacyStatePrefix is the prefix of drover's own state labels: what the mirror
@@ -1632,11 +1602,6 @@ func (c *Config) validateMode(path string) error {
 // would leave the default label in place with nothing saying the mapping was
 // ignored.
 func (c *Config) validateLabels(path string) error {
-	if c.GitHub.Board != "" {
-		if _, _, ok := c.Board(); !ok {
-			return fmt.Errorf("%s: github.board = %q is not a board: write \"owner/number\", or the number alone for a board the repository's owner holds", path, c.GitHub.Board)
-		}
-	}
 	kinds := map[string]bool{}
 	for _, k := range c.IDs.Namespaces {
 		kinds[k] = true
@@ -1649,7 +1614,7 @@ func (c *Config) validateLabels(path string) error {
 		list  []string
 	}{
 		{"state_labels", c.GitHub.StateLabels, func(k string) bool { return slices.Contains(StateRoles(), k) }, StateRoles()},
-		{"board_status", c.GitHub.BoardStatus, func(k string) bool { return slices.Contains(StateRoles(), k) }, StateRoles()},
+		{"issue_status_names", c.GitHub.IssueStatusNames, func(k string) bool { return slices.Contains(StateRoles(), k) }, StateRoles()},
 		{"kind_labels", c.GitHub.KindLabels, func(k string) bool { return kinds[k] }, sortedSet(kinds)},
 		{"severity_labels", c.GitHub.SeverityLabels, func(k string) bool { return slices.Contains(ranks, k) }, ranks},
 	} {

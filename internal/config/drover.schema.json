@@ -523,19 +523,15 @@
             "deferred": { "type": "string" }
           }
         },
-        "board": {
-          "type": "string",
-          "pattern": "^([^/]+/)?[1-9][0-9]*$",
-          "description": "The GitHub Projects board whose status field drover keeps in step with each mirrored issue's state: \"owner/number\", or the number alone for a board the repository's owner holds. Needs a gh token with project scope. Per-project only."
+        "issue_status": {
+          "type": "boolean",
+          "default": false,
+          "description": "Keep each mirrored issue's native status (the repository's planning statuses: Draft, Todo, In progress, In review) in step with the item's state. Usually paired with state_labels set to \"\" for every role, so one state is written."
         },
-        "board_field": {
-          "type": "string",
-          "description": "The single-select field the state goes in. Default: Status."
-        },
-        "board_status": {
+        "issue_status_names": {
           "type": "object",
           "additionalProperties": false,
-          "description": "The board option each item state sets; an empty string sets none. Defaults: Draft, Todo, Todo, In progress, In review, Done, and none for deferred.",
+          "description": "The repository status each item state sets; an empty string sets none. Defaults: Draft, Todo, Todo, In progress, In review, and none for merged and deferred, whose issues close.",
           "properties": {
             "draft": { "type": "string" },
             "ready": { "type": "string" },

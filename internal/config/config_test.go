@@ -245,7 +245,7 @@ func TestSchemaVersionMismatchRefuses(t *testing.T) {
 	// 99 stays literal: the test is about a version this build does not
 	// understand, and rendering it from SchemaVersion would assert nothing.
 	root := write(t, map[string]string{
-		FileName: "schema_version = 99\nboard = \"x\"\n",
+		FileName: "schema_version = 99\nproject = \"x\"\n",
 		"go.mod": "module x\n",
 	})
 	if _, err := Load(root); err == nil {
@@ -256,7 +256,7 @@ func TestSchemaVersionMismatchRefuses(t *testing.T) {
 	// be read by whatever now holds their names. 1 stays literal for the same
 	// reason 99 does.
 	old := write(t, map[string]string{
-		FileName: "schema_version = 1\nboard = \"x\"\n[paths]\nroot_marker = \"go.mod\"\n",
+		FileName: "schema_version = 1\nproject = \"x\"\n[paths]\nroot_marker = \"go.mod\"\n",
 		"go.mod": "module x\n",
 	})
 	_, err := Load(old)
@@ -691,38 +691,22 @@ func TestCatchUpVerify(t *testing.T) {
 	}
 }
 
-// [github] board names a board as owner/number or a bare number, and a
-// board_status key must be a state role.
-func TestProjectBoard(t *testing.T) {
-	for _, c := range []struct {
-		name, body, refused, owner string
-		number                     int
-	}{
-		{name: "owned", body: "\n[github]\nboard = \"acme/5\"\n", owner: "acme", number: 5},
-		{name: "bare", body: "\n[github]\nboard = \"7\"\n", number: 7},
-		{name: "not a number", body: "\n[github]\nboard = \"acme/roadmap\"\n", refused: "is not a board"},
-		{name: "unknown role", body: "\n[github]\nboard = \"5\"\n\n[github.board_status]\nshipped = \"Done\"\n", refused: `"shipped"`},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			root := write(t, map[string]string{FileName: minimal + c.body, "go.mod": "module x\n"})
-			cfg, err := Load(root)
-			if c.refused != "" {
-				if err == nil || !strings.Contains(err.Error(), c.refused) {
-					t.Fatalf("load = %v, want a refusal naming %q", err, c.refused)
-				}
-				return
-			}
-			if err != nil {
-				t.Fatal(err)
-			}
-			owner, number, ok := cfg.Board()
-			if !ok || owner != c.owner || number != c.number {
-				t.Errorf("Board() = %q, %d, %v; want %q, %d", owner, number, ok, c.owner, c.number)
-			}
-			if got := cfg.BoardOption("implemented"); got != "In review" {
-				t.Errorf("implemented sets %q by default, want In review", got)
-			}
-		})
+// [github] issue_status_names keys are state roles, and a role left out keeps
+// the default, which sets nothing for the two whose issues close.
+func TestIssueStatusNames(t *testing.T) {
+	root := write(t, map[string]string{FileName: minimal + "\n[github]\nissue_status = true\nissue_status_names = { ready = \"Backlog\" }\n", "go.mod": "module x\n"})
+	cfg, err := Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for role, want := range map[string]string{"ready": "Backlog", "implemented": "In review", "merged": ""} {
+		if got := cfg.IssueStatusName(role); got != want {
+			t.Errorf("IssueStatusName(%q) = %q, want %q", role, got, want)
+		}
+	}
+	root = write(t, map[string]string{FileName: minimal + "\n[github]\nissue_status_names = { shipped = \"Done\" }\n", "go.mod": "module x\n"})
+	if _, err := Load(root); err == nil || !strings.Contains(err.Error(), `"shipped"`) {
+		t.Errorf("load = %v, want a refusal naming shipped", err)
 	}
 }
 
