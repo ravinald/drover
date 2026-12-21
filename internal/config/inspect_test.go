@@ -70,6 +70,7 @@ var entry = map[string]struct{ name, value string }{
 	"numbered_files":         {"migrations", `"db/{n}_*.up.sql"`},
 	"supervise":              {"resolve_conflict", `"operator"`},
 	"github.state_labels":    {"ready", `"status: ready"`},
+	"github.board_status":    {"ready", `"Backlog"`},
 	"github.kind_labels":     {"bug", `"type: bug"`},
 	"github.severity_labels": {"high", `"priority: high"`},
 	"notify.destinations":    {"desk", `{ type = "command", argv = ["notify-send"], events = { exit = "low" } }`},
@@ -263,11 +264,11 @@ func TestVersionIsTheProjectsOwn(t *testing.T) {
 			stale: true},
 		{name: "global stale, project absent", global: "schema_version = 1\n", project: `project = "widget"` + "\n",
 			stale: true, version: 1, fromGlobal: true},
-		{name: "project explicit zero", global: "schema_version = 2\n", project: "schema_version = 0\nproject = \"widget\"\n",
+		{name: "project explicit zero", global: "schema_version = 2\n", project: "schema_version = 0\nboard = \"widget\"\n",
 			declared: true, stale: true},
-		{name: "project from a later build", global: "schema_version = 2\n", project: "schema_version = 99\nproject = \"widget\"\n",
+		{name: "project from a later build", global: "schema_version = 2\n", project: "schema_version = 99\nboard = \"widget\"\n",
 			declared: true, stale: true, version: 99},
-		{name: "project current over a stale global", global: "schema_version = 1\n", project: "schema_version = 2\nproject = \"widget\"\n",
+		{name: "project current over a stale global", global: "schema_version = 1\n", project: "schema_version = 2\nboard = \"widget\"\n",
 			declared: true, version: 2},
 		{name: "older project file, no global", project: olderConfig,
 			declared: true, stale: true, version: 1},
@@ -313,7 +314,7 @@ func TestLoadNamesTheFileThatDeclaredTheVersion(t *testing.T) {
 	}
 
 	// A per-user file that fails for its own reason is not a version gap.
-	withGlobal(t, "schema_version = 2\nproject = \"everyone\"\n")
+	withGlobal(t, "schema_version = 2\nboard = \"everyone\"\n")
 	_, err = Load(project(t, `project = "widget"`+"\n"))
 	if err == nil || errors.As(err, &refused) {
 		t.Errorf("a per-user file declaring project reads as a version gap: %v", err)

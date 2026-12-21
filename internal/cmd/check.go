@@ -201,6 +201,9 @@ wording, so never match on it.
   BAD REGISTER        [register] backend = "file" and the register file is on disk and
                       will not read. An absent file is an empty follow-up list,
                       never this
+  BOARD STATUS        [github] board names a board drover cannot write: the
+                      token cannot read it, it has no such field, a state maps
+                      to an option it does not offer, or no mirror writes it
   NO LABEL            the follow-up read found nothing under [github]
                       follow_up_label and the repository defines no label by that
                       name
@@ -1105,6 +1108,7 @@ func (s *session) checkReport() CheckReport {
 	// judged: what to do about a dormant row stays a human's call.
 	s.addRegister(&rep)
 	s.addMirror(&rep, add)
+	s.addBoard(add)
 	s.addIssueActivity(&rep, add)
 	s.addInstructions(add)
 	s.addBranchOverlaps(add)
@@ -1219,6 +1223,46 @@ func (s *session) addBranchOverlaps(add func(Finding)) {
 // unreachable tracker is a note, never a finding, so an outage cannot fail CI.
 // Merged items are exempt from UNMIRRORED for NO REQUIREMENTS's reason: a project
 // turning the mirror on would otherwise fail on every item it ever merged.
+// addBoard reports a [github] board nothing can write: a board the token
+// cannot read, a field the board does not have, an option a state maps to that
+// the field does not offer, or a project whose issues drover never mirrors.
+// Each would otherwise surface as one warning per write in the middle of a
+// drive, long after the config that caused it.
+func (s *session) addBoard(add func(Finding)) {
+	if s.cfg.GitHub.Board == "" {
+		return
+	}
+	finding := func(msg, detail string) {
+		add(Finding{Kind: "BOARD STATUS", Message: msg, Detail: detail, Path: config.FileName})
+	}
+	if !s.mirroring() {
+		finding(fmt.Sprintf("[github] board = %q is set, and nothing writes it", s.cfg.GitHub.Board),
+			"board status is written beside the state labels, which only [github] mode = \"synced\" or [backlog] mirror = \"github\" write")
+		return
+	}
+	if !gh.Available() {
+		return
+	}
+	b, _, err := s.board()
+	if err != nil {
+		finding(fmt.Sprintf("[github] board = %q will not read: %v", s.cfg.GitHub.Board, err),
+			"gh auth refresh -s project gives the token the scope a board needs")
+		return
+	}
+	if b.FieldID == "" {
+		finding(fmt.Sprintf("board %q has no single-select field named %q", b.Title, b.Field),
+			"name the board's status field in [github] board_field")
+		return
+	}
+	for _, role := range config.StateRoles() {
+		if want := s.cfg.BoardOption(role); want != "" && !b.Offers(want) {
+			finding(fmt.Sprintf("the %s state sets %s %q, which board %q does not offer (it offers %s)",
+				role, b.Field, want, b.Title, strings.Join(b.Options(), ", ")),
+				fmt.Sprintf("map it in [github] board_status, e.g. %q = %q, or add the option to the board", role, b.Options()[0]))
+		}
+	}
+}
+
 func (s *session) addMirror(rep *CheckReport, add func(Finding)) {
 	if !s.mirroring() {
 		return

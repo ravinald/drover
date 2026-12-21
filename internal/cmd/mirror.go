@@ -1,12 +1,14 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/ravinald/drover/internal/backlog"
 	"github.com/ravinald/drover/internal/config"
@@ -652,6 +654,7 @@ func (s *session) mirrorRead() []string {
 // writeState leaves at most one state label on the issue: state's, or none
 // when the project writes none for it.
 func (s *session) writeState(m mirrorIssue, id, state string) {
+	s.writeBoardStatus(m, id, state)
 	want, wanted := s.stateLabel(state)
 	var remove []string
 	have := false
@@ -691,6 +694,76 @@ func (s *session) assignIssue(it backlog.Item) {
 	if err := gh.Assign(s.labels(), "issue", n); err != nil {
 		mirrorWarn("%v", err)
 	}
+}
+
+// boardRead is one board as read for one project, or why it could not be.
+type boardRead struct {
+	board gh.Board
+	repo  string
+	err   error
+}
+
+// boards caches each project's board for the life of the process: a drive
+// writes a state per item per stage, and reading the board's fields for each
+// would double what every write costs. Keyed by project root, because tests
+// and a re-executed drive open more than one project in one process.
+var boards sync.Map
+
+// board is [github] board read once, with the repository's URL that issue
+// URLs are built from. The error is kept too, so a board that will not read
+// warns once per process rather than once per write.
+func (s *session) board() (gh.Board, string, error) {
+	owner, number, ok := s.cfg.Board()
+	if !ok {
+		return gh.Board{}, "", errors.New("no board")
+	}
+	key := s.cfg.Root + "\x00" + s.cfg.GitHub.Board + "\x00" + s.cfg.BoardField()
+	if v, ok := boards.Load(key); ok {
+		r := v.(boardRead)
+		return r.board, r.repo, r.err
+	}
+	var r boardRead
+	r.repo, r.err = gh.RepoURL(s.labels())
+	if r.err == nil {
+		r.board, r.err = gh.LoadBoard(s.labels(), owner, number, s.cfg.BoardField())
+	}
+	if r.err != nil {
+		mirrorWarn("[github] board: %v; no board status is written", r.err)
+	}
+	v, _ := boards.LoadOrStore(key, r)
+	r = v.(boardRead)
+	return r.board, r.repo, r.err
+}
+
+// writeBoardStatus sets the issue's status on [github] board to what the
+// state maps to, adding the issue to the board when it is not on it. It writes
+// only a change: the issue read that precedes it carries the issue's status on
+// each board, so a state the board already shows costs no call.
+func (s *session) writeBoardStatus(m mirrorIssue, id, state string) {
+	if s.cfg.GitHub.Board == "" {
+		return
+	}
+	role, ok := stateRoles[state]
+	if !ok {
+		return
+	}
+	want := s.cfg.BoardOption(role)
+	if want == "" {
+		return
+	}
+	b, repo, err := s.board()
+	if err != nil {
+		return
+	}
+	if have, on := m.Boards[b.Title]; on && strings.EqualFold(have, want) {
+		return
+	}
+	url := fmt.Sprintf("%s/issues/%d", repo, m.Number)
+	if err := b.SetStatus(s.labels(), url, want); err != nil {
+		mirrorWarn("issue %s is not at %s on its board for %s: %v", s.issueRefTo(os.Stderr, m.Number), want, id, err)
+		return
+	}
+	fmt.Fprintf(errOut, "  ✓ %s: %s %s on %s\n", s.issueRefTo(os.Stderr, m.Number), b.Field, want, b.Title)
 }
 
 // writeOpen closes or reopens the issue to match whether the item merged.
