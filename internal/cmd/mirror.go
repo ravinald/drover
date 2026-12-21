@@ -653,6 +653,7 @@ func (s *session) mirrorRead() []string {
 // writeState leaves at most one state label on the issue: state's, or none
 // when the project writes none for it.
 func (s *session) writeState(m mirrorIssue, id, state string) {
+	s.writeIssueStatus(m, id, state)
 	want, wanted := s.stateLabel(state)
 	var remove []string
 	have := false
@@ -697,6 +698,40 @@ func (s *session) assignIssue(it backlog.Item) {
 	if err := gh.Assign(s.labels(), "issue", n); err != nil {
 		mirrorWarn("%v", err)
 	}
+}
+
+// writeIssueStatus sets the issue's native status to what the state maps to,
+// under [github] issue_status. One query reads the issue's status with the
+// statuses the repository offers, and the mutation runs only on a change.
+//
+// A closed issue is left alone: every status a state maps to belongs to an
+// open category, and GitHub reopens an issue moved into one, which is
+// writeOpen's decision and not this one's.
+func (s *session) writeIssueStatus(m mirrorIssue, id, state string) {
+	if !s.cfg.GitHub.IssueStatus || !strings.EqualFold(m.State, "OPEN") {
+		return
+	}
+	role, ok := stateRoles[state]
+	if !ok {
+		return
+	}
+	want := s.cfg.IssueStatusName(role)
+	if want == "" {
+		return
+	}
+	st, err := gh.ReadIssueStatus(s.labels(), m.Number)
+	if err != nil {
+		mirrorWarn("issue %s's status was not read for %s: %v", s.issueRefTo(os.Stderr, m.Number), id, err)
+		return
+	}
+	if strings.EqualFold(st.Current, want) {
+		return
+	}
+	if err := gh.SetIssueStatus(s.labels(), st, want); err != nil {
+		mirrorWarn("issue %s is not %s for %s: %v", s.issueRefTo(os.Stderr, m.Number), want, id, err)
+		return
+	}
+	fmt.Fprintf(errOut, "  ✓ %s: status %s\n", s.issueRefTo(os.Stderr, m.Number), want)
 }
 
 // takenBy is the refusal for an item whose issue someone other than [github]

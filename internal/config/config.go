@@ -700,9 +700,18 @@ type GitHub struct {
 	//
 	// StateLabels is keyed by StateRoles, KindLabels by the kinds [ids]
 	// namespaces declares, SeverityLabels by rank word.
-	StateLabels    map[string]string `toml:"state_labels"`
-	KindLabels     map[string]string `toml:"kind_labels"`
-	SeverityLabels map[string]string `toml:"severity_labels"`
+	StateLabels map[string]string `toml:"state_labels"`
+	// IssueStatus keeps each mirrored issue's native status (the repository's
+	// planning statuses: Draft, Todo, In progress, In review) in step with the
+	// item's state. A status and the state labels are two records of one
+	// state, so a project that turns this on usually sets state_labels to ""
+	// and keeps the status alone.
+	IssueStatus bool `toml:"issue_status"`
+	// IssueStatusNames maps a state role to the repository's status, "" to
+	// setting none; a role left out keeps the default.
+	IssueStatusNames map[string]string `toml:"issue_status_names"`
+	KindLabels       map[string]string `toml:"kind_labels"`
+	SeverityLabels   map[string]string `toml:"severity_labels"`
 }
 
 // StateRoles are the item states an issue label can show, in workflow order.
@@ -728,6 +737,23 @@ func stateDefaults(synced bool) map[string]string {
 		out[r] = LegacyStatePrefix + r
 	}
 	return out
+}
+
+// issueStatusDefaults follows the statuses GitHub gives a new repository.
+// merged and deferred set none: finish closes a merged item's issue and shelve
+// closes a deferred one as not planned, and GitHub moves a closed issue to the
+// status its close reason names, so a status written first would be undone.
+var issueStatusDefaults = map[string]string{
+	"draft": "Draft", "ready": "Todo", "blocked": "Todo", "in-progress": "In progress",
+	"implemented": "In review", "merged": "", "deferred": "",
+}
+
+// IssueStatusName is the issue status a state role sets, "" for none.
+func (c *Config) IssueStatusName(role string) string {
+	if v, ok := c.GitHub.IssueStatusNames[role]; ok {
+		return v
+	}
+	return issueStatusDefaults[role]
 }
 
 // LegacyStatePrefix is the prefix of drover's own state labels: what the mirror
@@ -1588,6 +1614,7 @@ func (c *Config) validateLabels(path string) error {
 		list  []string
 	}{
 		{"state_labels", c.GitHub.StateLabels, func(k string) bool { return slices.Contains(StateRoles(), k) }, StateRoles()},
+		{"issue_status_names", c.GitHub.IssueStatusNames, func(k string) bool { return slices.Contains(StateRoles(), k) }, StateRoles()},
 		{"kind_labels", c.GitHub.KindLabels, func(k string) bool { return kinds[k] }, sortedSet(kinds)},
 		{"severity_labels", c.GitHub.SeverityLabels, func(k string) bool { return slices.Contains(ranks, k) }, ranks},
 	} {

@@ -691,6 +691,25 @@ func TestCatchUpVerify(t *testing.T) {
 	}
 }
 
+// [github] issue_status_names keys are state roles, and a role left out keeps
+// the default, which sets nothing for the two whose issues close.
+func TestIssueStatusNames(t *testing.T) {
+	root := write(t, map[string]string{FileName: minimal + "\n[github]\nissue_status = true\nissue_status_names = { ready = \"Backlog\" }\n", "go.mod": "module x\n"})
+	cfg, err := Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for role, want := range map[string]string{"ready": "Backlog", "implemented": "In review", "merged": ""} {
+		if got := cfg.IssueStatusName(role); got != want {
+			t.Errorf("IssueStatusName(%q) = %q, want %q", role, got, want)
+		}
+	}
+	root = write(t, map[string]string{FileName: minimal + "\n[github]\nissue_status_names = { shipped = \"Done\" }\n", "go.mod": "module x\n"})
+	if _, err := Load(root); err == nil || !strings.Contains(err.Error(), `"shipped"`) {
+		t.Errorf("load = %v, want a refusal naming shipped", err)
+	}
+}
+
 // [git] merge_method picks the flag drive hands `gh pr merge`. Unset is squash;
 // anything outside the three methods gh knows is refused at load rather than at
 // the first merge of a drive.

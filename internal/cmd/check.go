@@ -201,6 +201,9 @@ wording, so never match on it.
   BAD REGISTER        [register] backend = "file" and the register file is on disk and
                       will not read. An absent file is an empty follow-up list,
                       never this
+  ISSUE STATUS        [github] issue_status is on and cannot be written: the
+                      statuses will not read, a state maps to one the
+                      repository does not offer, or no mirror writes it
   NO LABEL            the follow-up read found nothing under [github]
                       follow_up_label and the repository defines no label by that
                       name
@@ -1105,6 +1108,7 @@ func (s *session) checkReport() CheckReport {
 	// judged: what to do about a dormant row stays a human's call.
 	s.addRegister(&rep)
 	s.addMirror(&rep, add)
+	s.addIssueStatus(add)
 	s.addIssueActivity(&rep, add)
 	s.addInstructions(add)
 	s.addBranchOverlaps(add)
@@ -1219,6 +1223,46 @@ func (s *session) addBranchOverlaps(add func(Finding)) {
 // unreachable tracker is a note, never a finding, so an outage cannot fail CI.
 // Merged items are exempt from UNMIRRORED for NO REQUIREMENTS's reason: a project
 // turning the mirror on would otherwise fail on every item it ever merged.
+// addIssueStatus reports a [github] issue_status nothing can write: statuses
+// the repository will not answer for, a state mapped to a status the
+// repository does not offer, or a project whose issues drover never mirrors.
+// Each would otherwise surface as one warning per write in the middle of a
+// drive, long after the config that caused it.
+func (s *session) addIssueStatus(add func(Finding)) {
+	if !s.cfg.GitHub.IssueStatus {
+		return
+	}
+	finding := func(msg, detail string) {
+		add(Finding{Kind: "ISSUE STATUS", Message: msg, Detail: detail, Path: config.FileName})
+	}
+	if !s.mirroring() {
+		finding("[github] issue_status is on, and nothing writes it",
+			"issue status is written beside the state labels, which only [github] mode = \"synced\" or [backlog] mirror = \"github\" write")
+		return
+	}
+	if !gh.Available() {
+		return
+	}
+	st, err := gh.ReadIssueStatus(s.labels(), 0)
+	if err != nil {
+		finding(fmt.Sprintf("[github] issue_status is on, and the repository's statuses will not read: %v", err), "")
+		return
+	}
+	if len(st.Names) == 0 {
+		finding("[github] issue_status is on, and the repository offers no issue statuses", "")
+		return
+	}
+	for _, role := range config.StateRoles() {
+		if want := s.cfg.IssueStatusName(role); want != "" {
+			if _, ok := st.Offered[strings.ToLower(want)]; !ok {
+				finding(fmt.Sprintf("the %s state sets status %q, which the repository does not offer (it offers %s)",
+					role, want, strings.Join(st.Names, ", ")),
+					fmt.Sprintf("map it in [github] issue_status_names, e.g. %q = %q", role, st.Names[0]))
+			}
+		}
+	}
+}
+
 func (s *session) addMirror(rep *CheckReport, add func(Finding)) {
 	if !s.mirroring() {
 		return

@@ -35,6 +35,8 @@ func stubMirrorGH(t *testing.T, bin string, fail bool) (log string) {
 			"'issue create') n=$(cat \"$DROVER_TEST_GH_FIXTURES/next\" 2>/dev/null || echo 77); echo \"https://github.com/o/r/issues/$n\"; echo $((n+1)) > \"$DROVER_TEST_GH_FIXTURES/next\" ;;\n" +
 			"'issue view') cat \"$DROVER_TEST_GH_FIXTURES/view-$3.json\" ;;\n" +
 			"'issue list') cat \"$DROVER_TEST_GH_FIXTURES/list.json\" ;;\n" +
+			"'repo view') echo '{\"url\":\"https://github.com/o/r\"}' ;;\n" +
+			"'api graphql') case \"$*\" in *planningStatuses*) cat \"$DROVER_TEST_GH_FIXTURES/status.json\" ;; *) echo '{}' ;; esac ;;\n" +
 			"esac\nexit 0\n"
 	}
 	stub(t, filepath.Join(bin, "gh"), script)
@@ -693,5 +695,107 @@ func TestImplementingAssignsTheItemsIssue(t *testing.T) {
 				t.Errorf("assign calls %q, want assigned=%v (all calls %q)", got, c.want, ghCalls(t, log))
 			}
 		})
+	}
+}
+
+// statusFixture is what the status query answers: a repository offering
+// GitHub's default statuses, with the issue holding current ("" for none).
+func statusFixture(current string) string {
+	status := "null"
+	if current != "" {
+		status = `{"name":"` + current + `"}`
+	}
+	return `{"data":{"repository":{"planningStatuses":{"nodes":[` +
+		`{"id":"IS_draft","name":"Draft"},{"id":"IS_todo","name":"Todo"},{"id":"IS_prog","name":"In progress"},` +
+		`{"id":"IS_review","name":"In review"},{"id":"IS_done","name":"Done"}]},` +
+		`"issue":{"id":"I_40","status":` + status + `}}}}`
+}
+
+// statusProject is mirrorProject with [github] issue_status on and extra
+// appended, B2's issue #40 an open mirror member holding current.
+func statusProject(t *testing.T, extra, state, current string) (dir, log string) {
+	t.Helper()
+	dir = mirrorProject(t)
+	conf := filepath.Join(dir, ".drover.toml")
+	writeFile(t, conf, readFile(t, conf)+"\n[github]\nissue_status = true\n"+extra)
+	bin := ghPATH(t)
+	log = stubMirrorGH(t, bin, false)
+	writeFile(t, filepath.Join(bin, "status.json"), statusFixture(current))
+	writeFile(t, filepath.Join(bin, "view-40.json"),
+		`{"number":40,"title":"Dep with an issue","state":"`+state+`","body":"","labels":[{"name":"drover"}]}`)
+	return dir, log
+}
+
+func setStatusCalls(t *testing.T, log string) []string {
+	t.Helper()
+	var out []string
+	for _, c := range callsTo(t, log, "api graphql") {
+		if strings.Contains(c, "setIssueStatus") {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// A state change sets the issue's native status to what the state maps to.
+func TestAStateChangeSetsTheIssueStatus(t *testing.T) {
+	dir, log := statusProject(t, "", "OPEN", "Todo")
+	s := openIn(t, dir)
+	s.mirrorState(mustItem(t, s, "B2"), stateRunning)
+	got := setStatusCalls(t, log)
+	if len(got) != 1 || !strings.Contains(got[0], "issue=I_40") || !strings.Contains(got[0], "status=IS_prog") {
+		t.Errorf("a running item did not move #40 to In progress: %q", ghCalls(t, log))
+	}
+}
+
+// A status the issue already holds costs no mutation, a mapped role moves to
+// the project's own name, and a closed issue is never written, because every
+// status a state maps to would reopen it.
+func TestTheIssueStatusIsWrittenOnlyOnAChange(t *testing.T) {
+	for _, c := range []struct {
+		name, extra, state, current, st, want string
+	}{
+		{name: "already there", state: "OPEN", current: "In review", st: stateRan},
+		{name: "mapped", extra: "issue_status_names = { ready = \"Draft\" }\n", state: "OPEN", current: "Todo", st: stateReady, want: "status=IS_draft"},
+		{name: "closed", state: "CLOSED", current: "Done", st: stateRunning},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dir, log := statusProject(t, c.extra, c.state, c.current)
+			s := openIn(t, dir)
+			s.mirrorState(mustItem(t, s, "B2"), c.st)
+			got := setStatusCalls(t, log)
+			switch {
+			case c.want == "" && len(got) != 0:
+				t.Errorf("wrote a status it should not have: %q", got)
+			case c.want != "" && (len(got) != 1 || !strings.Contains(got[0], c.want)):
+				t.Errorf("status writes %q, want one carrying %s", got, c.want)
+			}
+		})
+	}
+}
+
+// With every state label off, the status is the only state on the forge.
+func TestTheIssueStatusAloneCarriesTheStateWithLabelsOff(t *testing.T) {
+	off := "state_labels = { draft = \"\", ready = \"\", blocked = \"\", in-progress = \"\", implemented = \"\", merged = \"\", deferred = \"\" }\n"
+	dir, log := statusProject(t, off, "OPEN", "Todo")
+	s := openIn(t, dir)
+	s.mirrorState(mustItem(t, s, "B2"), stateRunning)
+	if got := setStatusCalls(t, log); len(got) != 1 {
+		t.Errorf("no status written with labels off: %q", ghCalls(t, log))
+	}
+	for _, c := range callsTo(t, log, "issue edit 40") {
+		if strings.Contains(c, "--add-label") {
+			t.Errorf("a state label was added with state_labels off: %q", c)
+		}
+	}
+}
+
+// check reports a state mapped to a status the repository does not offer,
+// naming what it does offer.
+func TestCheckReportsAnIssueStatusTheRepositoryLacks(t *testing.T) {
+	dir, _ := statusProject(t, "issue_status_names = { merged = \"Shipped\" }\n", "OPEN", "")
+	got := findings(openIn(t, dir).checkReport(), "ISSUE STATUS")
+	if len(got) != 1 || !strings.Contains(got[0].Message, `"Shipped"`) || !strings.Contains(got[0].Message, "In review") {
+		t.Errorf("ISSUE STATUS = %+v, want one naming Shipped and the statuses offered", got)
 	}
 }
