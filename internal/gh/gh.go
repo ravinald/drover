@@ -152,6 +152,52 @@ func Assign(labels Labels, kind string, number int) error {
 	return nil
 }
 
+// Taken is an issue assigned to someone other than labels.Assignee: somebody
+// already answers for the work, so drover must not start it as well.
+type Taken struct {
+	Number int
+	Owners []string
+}
+
+func (t Taken) Error() string {
+	return fmt.Sprintf("issue #%d is assigned to %s, so someone else owns this work; "+
+		"unassign them on the forge, or leave the item to them", t.Number, strings.Join(t.Owners, ", "))
+}
+
+// Claimable reads who an issue is assigned to and returns Taken when anyone
+// other than labels.Assignee holds it. It is the read before Assign, kept a
+// call of its own so a drive can refuse a taken item before it commits to a
+// queue. With no assignee configured there is nobody to compare against, and
+// every issue is claimable. A failed read is returned as it is, for the caller
+// to weigh: an unreachable forge is not an owner.
+func Claimable(labels Labels, number int) error {
+	if labels.Assignee == "" || number <= 0 {
+		return nil
+	}
+	out, err := run(labels.Dir, labels.scope([]string{"issue", "view", strconv.Itoa(number), "--json", "assignees"}))
+	if err != nil {
+		return fmt.Errorf("read who issue #%d is assigned to: %w", number, err)
+	}
+	var r struct {
+		Assignees []struct {
+			Login string `json:"login"`
+		} `json:"assignees"`
+	}
+	if err := json.Unmarshal(out, &r); err != nil {
+		return fmt.Errorf("read who issue #%d is assigned to: %w", number, err)
+	}
+	var others []string
+	for _, a := range r.Assignees {
+		if !strings.EqualFold(a.Login, labels.Assignee) {
+			others = append(others, a.Login)
+		}
+	}
+	if len(others) > 0 {
+		return Taken{Number: number, Owners: others}
+	}
+	return nil
+}
+
 // Issue is one open tracker item.
 type Issue struct {
 	Number int

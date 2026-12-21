@@ -42,7 +42,11 @@ A runner is a whole binary, not a flag, so a project declares its own under
 {runners}.
 
 A body still carrying the intake stop marker refuses both the launch and the
-preview, and exits 3.`,
+preview, and exits 3.
+
+With [github] assignee set, the item's issue is assigned to that login before
+the launch, and an issue someone else is assigned to refuses the run, naming
+the owner, and exits 3 before any branch is switched.`,
 	Example: `  drover run 1 --dry-run            # print the prompt, touch nothing
   drover run 1                      # branch, then hand it to the runner
   drover run 1 --runner codex       # override the item and the project default
@@ -107,6 +111,9 @@ preview, and exits 3.`,
 		}
 		if err := noNestedLaunch(); err != nil {
 			return err
+		}
+		if err := s.takenBy(it); err != nil {
+			return Refusal{fmt.Errorf("not running %s: %w", data.ID, err)}
 		}
 		// Before the branch switch, so a tree somebody else is holding costs
 		// this invocation nothing: exit 3 promises the tree and the ledger are

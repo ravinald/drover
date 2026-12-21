@@ -329,6 +329,18 @@ So the paths drover writes its own records to (ledger, reports, register file, l
 Nothing is stashed, reset or cleaned: commit the work on the branch it belongs to or discard it, then run again.
 `drive` applies the same check when it starts, before reconciliation finishes anything, then before each item's switch and after each implement stage and review; see [`drive --json`](automation.md#drive---json) for the three causes it parks on.
 
+### Who owns the issue
+
+With [`[github] assignee`](configuration.md#github) set, an item's own issue is assigned to that login the moment drover takes the item: when `run` starts it, when a drive starts with it in the queue, when `--enqueue` appends it to a running drive, and when `--follow` appends it after its dependency lands.
+A drive assigns every item it queues, including one held behind a dependency that will not dispatch for hours, because the issue is claimed from the moment the drive holds it: left unassigned, it reads as free to anyone looking at the tracker, and someone starting it by hand meets the drive's branch at the merge.
+
+Before taking an item, drover reads who the issue is assigned to.
+An issue assigned to anyone other than `[github] assignee` is someone else's work, and the item is refused with the owner named: `run` exits 3 before it switches a branch, `drive` runs the rest of its queue and exits 3 listing each refused item, `--enqueue` refuses the id as it refuses one not ready, and `--follow` leaves it out.
+drover never adds itself beside an existing owner.
+Unassign them on the forge, or leave the item to them.
+A forge that does not answer the read is warned about and not refused over, since an unreachable tracker is not an owner.
+With no `assignee` configured, nothing is assigned and nothing is checked.
+
 A project with [`[git] enabled = false`](configuration.md#git) has no branch to switch to.
 `run` executes in place and its prompt names none, because the prompt is an instruction and naming a branch nothing will create is a wrong one.
 
