@@ -799,3 +799,22 @@ func TestCheckReportsAnIssueStatusTheRepositoryLacks(t *testing.T) {
 		t.Errorf("ISSUE STATUS = %+v, want one naming Shipped and the statuses offered", got)
 	}
 }
+
+// check reads the statuses without naming an issue: GraphQL fails the whole
+// query on an issue number the repository lacks, so a placeholder number
+// would make every repository without that issue unreadable.
+func TestCheckReadsTheStatusesWithoutNamingAnIssue(t *testing.T) {
+	dir, log := statusProject(t, "", "OPEN", "")
+	if got := findings(openIn(t, dir).checkReport(), "ISSUE STATUS"); len(got) != 0 {
+		t.Fatalf("ISSUE STATUS = %+v, want none", got)
+	}
+	reads := callsTo(t, log, "api graphql")
+	if len(reads) == 0 {
+		t.Fatal("check read no statuses")
+	}
+	for _, c := range reads {
+		if strings.Contains(c, "number=") || strings.Contains(c, "issue(") {
+			t.Errorf("check's status read names an issue: %q", c)
+		}
+	}
+}
