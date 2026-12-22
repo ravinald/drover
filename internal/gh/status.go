@@ -22,12 +22,22 @@ type IssueStatus struct {
 	Names []string
 }
 
-const statusQuery = `query($owner: String!, $name: String!, $number: Int!) {
+// The issue is a separate selection because GraphQL fails the whole query
+// on an issue number the repository lacks, so the statuses alone cannot be
+// read by asking about a placeholder issue.
+const (
+	statusesQuery = `query($owner: String!, $name: String!) {
+  repository(owner: $owner, name: $name) {
+    planningStatuses(first: 50) { nodes { id name } }
+  }
+}`
+	statusQuery = `query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
     planningStatuses(first: 50) { nodes { id name } }
     issue(number: $number) { id status { name } }
   }
 }`
+)
 
 // ReadIssueStatus reads one issue's status and the statuses its repository
 // offers in one query. number zero reads the offered statuses alone.
@@ -36,8 +46,13 @@ func ReadIssueStatus(labels Labels, number int) (IssueStatus, error) {
 	if err != nil {
 		return IssueStatus{}, err
 	}
-	out, err := run(labels.Dir, []string{"api", "graphql", "-f", "query=" + statusQuery,
-		"-F", "owner=" + owner, "-F", "name=" + name, "-F", fmt.Sprintf("number=%d", max(number, 1))})
+	args := []string{"api", "graphql", "-F", "owner=" + owner, "-F", "name=" + name}
+	if number > 0 {
+		args = append(args, "-f", "query="+statusQuery, "-F", fmt.Sprintf("number=%d", number))
+	} else {
+		args = append(args, "-f", "query="+statusesQuery)
+	}
+	out, err := run(labels.Dir, args)
 	if err != nil {
 		return IssueStatus{}, fmt.Errorf("read issue statuses of %s/%s: %w", owner, name, err)
 	}
